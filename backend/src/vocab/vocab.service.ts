@@ -27,7 +27,12 @@ export class VocabService {
 
   async saveSentence(sentence: string, translation: string) {
     if (!process.env.DATABASE_URL) return null;
-    return this.prisma.sentence.upsert({ where: { sentence }, create: { sentence, translation }, update: { translation } });
+    // Find first, then write: a Postgres upsert burns a serial id on every conflict, which left gaps (#1, #5) in the list.
+    // Updating keeps the id, so the list stays ordered by when a sentence was first analysed.
+    const found = await this.prisma.sentence.findUnique({ where: { sentence } });
+    return found
+      ? this.prisma.sentence.update({ where: { sentence }, data: { translation } })
+      : this.prisma.sentence.create({ data: { sentence, translation } });
   }
 
   /** Best-effort: a DB outage must not break the lookup itself. */
@@ -36,8 +41,7 @@ export class VocabService {
     try {
       const sentence = items.map((w) => w.surface).join('');
       await Promise.all([
-        // update keeps the id, so the list stays ordered by when a sentence was first analysed
-        this.prisma.sentence.upsert({ where: { sentence }, create: { sentence, translation }, update: { translation } }),
+        this.saveSentence(sentence, translation),
         ...items.map((w) => {
           const data = {
             surface: w.surface,
