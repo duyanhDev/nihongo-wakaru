@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Word {
+  id             Int      @id @default(autoincrement())
+  surface        String
+  dictionaryForm String   @map("dictionary_form")
+  kanji          String?
+  kana           String
+  romaji         String
+  meaningVi      String   @map("meaning_vi")
+  partOfSpeech   String   @map("part_of_speech")
+  grammarNote    String?  @map("grammar_note")
+  createdAt      DateTime @default(now()) @map("created_at")
+  saved          UserSavedWord[]
+
+  @@unique([surface, dictionaryForm])
+  @@map("words")
+}
+
+// Spaced repetition (SM-2 style) state per user+word. user_id is a plain string until auth is added.
+model UserSavedWord {
+  id           Int       @id @default(autoincrement())
+  userId       String    @map("user_id")
+  wordId       Int       @map("word_id")
+  status       String    @default("new") // new | learning | review | mastered
+  easeFactor   Float     @default(2.5) @map("ease_factor")
+  intervalDays Int       @default(0) @map("interval_days")
+  reviewCount  Int       @default(0) @map("review_count")
+  lastReviewedAt DateTime? @map("last_reviewed_at")
+  nextReviewAt DateTime? @map("next_review_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  word         Word      @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, wordId])
+  @@index([userId, nextReviewAt])
+  @@map("user_saved_words")
+}
+
+// One row per analysed sentence: the whole sentence in one column, plus its Vietnamese meaning.
+model Sentence {
+  id          Int      @id @default(autoincrement())
+  sentence    String   @unique
+  translation String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("sentences")
+}

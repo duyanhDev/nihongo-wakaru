@@ -1,0 +1,266 @@
+'use client';
+import { useState, type CSSProperties } from 'react';
+import { ArrowDown, BookOpen, Bookmark, Pencil, Volume2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { speak } from '@/lib/speak';
+import { useSavedWords } from '@/lib/saved-words';
+import type { ParseResult, VocabItem } from '@/lib/vocab';
+
+export const POS_LABEL = {
+  teal: 'Trạng từ',
+  blue: 'Động từ',
+  purple: 'Kính ngữ / trợ động từ',
+  coral: 'Danh từ',
+  amber: 'Tính từ',
+  gray: 'Trợ từ',
+} as const;
+
+const iconBtn =
+  'inline-flex size-9 items-center justify-center rounded-lg border bg-card text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
+
+interface Props {
+  result: ParseResult;
+  onTranslation: (t: string) => void;
+  onWord: (index: number, w: VocabItem) => void;
+}
+
+export function VocabDiagram({ result, onTranslation, onWord }: Props) {
+  const { items, translation } = result;
+  const sentence = items.map((i) => i.surface).join('');
+  // Conjugated words carry the grammar the learner needs; fall back to every note if none conjugate.
+  const conjugated = items.filter((i) => i.dictionary_form !== i.surface && i.grammar_note);
+  const notes = (conjugated.length ? conjugated : items.filter((i) => i.grammar_note)).slice(0, 2);
+  const used = Array.from(new Set(items.map((i) => i.part_of_speech_color)));
+
+  return (
+    <div className="space-y-8">
+      {/* The sentence, each word underlined in its part-of-speech colour. */}
+      <section aria-label="Câu đã phân tích" className="rounded-3xl border bg-card p-5 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-wrap gap-x-3 gap-y-2">
+            {items.map((w, i) => (
+              <div key={i} data-pos={w.part_of_speech_color} className="flex flex-col">
+                <span lang="ja" className="font-jp text-[clamp(1.9rem,5vw,3.2rem)] leading-tight font-bold">{w.surface}</span>
+                <span className="mt-1.5 h-1.5 rounded-full bg-(--c)" aria-hidden />
+                <input
+                  key={w.surface_romaji}
+                  defaultValue={w.surface_romaji ?? ''}
+                  aria-label={`Romaji của ${w.surface}`}
+                  title="Bấm để sửa romaji"
+                  size={1}
+                  style={{ width: `${Math.max(3, (w.surface_romaji ?? '').length + 1)}ch` }}
+                  onInput={(e) => (e.currentTarget.style.width = `${Math.max(3, e.currentTarget.value.length + 1)}ch`)}
+                  onBlur={(e) => {
+                    const v = e.currentTarget.value.trim();
+                    if (v !== (w.surface_romaji ?? '')) onWord(i, { ...w, surface_romaji: v });
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  className="mt-1 max-w-full rounded-md border border-transparent bg-transparent text-[clamp(1.5rem,4vw,2.6rem)] leading-tight font-medium text-muted-foreground italic outline-none hover:border-dashed hover:border-border focus-visible:border-ring focus-visible:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                />
+              </div>
+            ))}
+          </div>
+          <button
+            onClick={() => speak(sentence)}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border bg-background px-4 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <Volume2 className="size-4" /> Nghe câu
+          </button>
+        </div>
+        <Translation value={translation} onSave={onTranslation} />
+      </section>
+
+      <ol className="grid items-stretch gap-x-3 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((w, i) => (
+          <li key={i} data-pos={w.part_of_speech_color} className="flex flex-col items-center gap-1.5">
+            <span className="pos-tint pos-ink flex flex-col items-center rounded-xl border-2 px-5 py-1.5">
+              <span lang="ja" className="font-jp text-xl leading-tight font-bold">{w.surface}</span>
+              {w.surface_romaji && <span className="text-xs italic">{w.surface_romaji}</span>}
+            </span>
+            <ArrowDown className="size-5 text-muted-foreground" aria-hidden />
+            <WordCard word={w} onSave={(next) => onWord(i, next)} />
+          </li>
+        ))}
+      </ol>
+
+      <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5">
+        <h2 className="flex shrink-0 items-center gap-2 font-semibold">
+          <BookOpen className="size-5 text-primary" aria-hidden /> Cấu trúc câu
+        </h2>
+        <div className="space-y-2 sm:border-l sm:pl-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {items.map((w, i) => (
+              <span key={i} className="flex items-center gap-2">
+                {i > 0 && <span className="text-muted-foreground" aria-hidden>+</span>}
+                <span data-pos={w.part_of_speech_color} className="pos-tint pos-ink rounded-lg border px-2.5 py-1 text-sm font-medium">
+                  {w.part_of_speech}
+                </span>
+              </span>
+            ))}
+          </div>
+          {notes.map((n) => (
+            <p key={n.surface} className="text-sm text-muted-foreground">{n.grammar_note}</p>
+          ))}
+        </div>
+      </section>
+
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        {used.map((c) => (
+          <span key={c} data-pos={c} className="flex items-center gap-1.5">
+            <span className="pos-solid size-3 rounded-sm" /> {POS_LABEL[c]}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+function WordCard({ word: w, onSave }: { word: VocabItem; onSave: (w: VocabItem) => void }) {
+  const { isSaved, toggle } = useSavedWords();
+  const [editing, setEditing] = useState(false);
+  const saved = isSaved(w);
+  return (
+    <article className="pos-tint relative flex w-full flex-1 flex-col gap-3 rounded-2xl border p-4">
+      <div className="absolute top-3 right-3 flex gap-1.5">
+        <button className={iconBtn} aria-label={`Nghe phát âm ${w.kana}`} onClick={() => speak(w.kana)}>
+          <Volume2 className="size-4" />
+        </button>
+        <button
+          className={cn(iconBtn, saved && 'pos-ink')}
+          aria-label={saved ? 'Bỏ lưu từ' : 'Lưu từ'}
+          aria-pressed={saved}
+          onClick={() => toggle(w)}
+        >
+          <Bookmark className={cn('size-4', saved && 'fill-current')} />
+        </button>
+      </div>
+      <div className="pr-24">
+        <div lang="ja" className="font-jp text-3xl leading-tight font-black">{w.kanji ?? w.kana}</div>
+        <div className="mt-1 text-sm text-muted-foreground">
+          {w.kanji && <span lang="ja">{w.kana} · </span>}
+          <span className="italic">{w.romaji}</span>
+        </div>
+      </div>
+      <span className="pos-solid w-fit rounded-full px-3 py-0.5 text-xs font-semibold">{w.part_of_speech}</span>
+      <div className="space-y-2 border-t pt-3" style={{ borderColor: 'color-mix(in oklab, var(--c) 25%, transparent)' } as CSSProperties}>
+        {editing ? (
+          <WordEditor
+            word={w}
+            onCancel={() => setEditing(false)}
+            onSave={(next) => {
+              onSave(next);
+              setEditing(false);
+            }}
+          />
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-2">
+              <div className="text-lg font-semibold">{w.meaning_vi}</div>
+                    <button
+                      onClick={() => setEditing(true)}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      <Pencil className="size-3" /> Sửa
+                    </button>
+    
+            </div>
+            {w.grammar_note && <p className="text-sm leading-snug text-muted-foreground">{w.grammar_note}</p>}
+            {w.dictionary_form !== w.surface && (
+              <p className="text-xs text-muted-foreground">
+                Dạng gốc: <span lang="ja" className="font-jp font-bold text-foreground">{w.dictionary_form}</span>
+              </p>
+            )}
+            <div className="rounded-xl bg-background/60 p-3">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs font-semibold text-muted-foreground">Ví dụ</span>
+              </div>
+              {w.example ? (
+                <>
+                  <button onClick={() => speak(w.example!)} lang="ja" className="font-jp text-left text-base font-bold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Nghe câu ví dụ">
+                    {w.example}
+                  </button>
+                  {w.example_vi && <p className="text-sm text-muted-foreground">{w.example_vi}</p>}
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Chưa có ví dụ. Bấm Sửa ở trên để thêm.</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+const field = 'h-9 w-full rounded-lg border bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+
+function WordEditor({ word, onSave, onCancel }: { word: VocabItem; onSave: (w: VocabItem) => void; onCancel: () => void }) {
+  const [meaning, setMeaning] = useState(word.meaning_vi);
+  const [note, setNote] = useState(word.grammar_note);
+  const [example, setExample] = useState(word.example ?? '');
+  const [exampleVi, setExampleVi] = useState(word.example_vi ?? '');
+  const id = `${word.surface}-${word.dictionary_form}`;
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave({ ...word, meaning_vi: meaning.trim(), grammar_note: note.trim(), example: example.trim(), example_vi: exampleVi.trim() });
+      }}
+    >
+      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`m-${id}`}>Nghĩa</label>
+      <input id={`m-${id}`} className={field} value={meaning} onChange={(e) => setMeaning(e.target.value)} />
+      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`n-${id}`}>Giải thích (dạng chia, ngữ pháp)</label>
+      <textarea id={`n-${id}`} rows={3} className={cn(field, 'h-auto py-1.5')} value={note} onChange={(e) => setNote(e.target.value)} />
+      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`e-${id}`}>Câu ví dụ (tiếng Nhật)</label>
+      <input id={`e-${id}`} lang="ja" className={cn(field, 'font-jp')} value={example} onChange={(e) => setExample(e.target.value)} placeholder="例: 友達と話す。" />
+      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`v-${id}`}>Nghĩa của câu ví dụ</label>
+      <input id={`v-${id}`} className={field} value={exampleVi} onChange={(e) => setExampleVi(e.target.value)} />
+      <div className="flex gap-2 pt-1">
+        <button type="submit" className="h-9 flex-1 rounded-lg bg-primary text-sm font-medium text-primary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">Lưu</button>
+        <button type="button" onClick={onCancel} className="h-9 flex-1 rounded-lg border bg-card text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">Huỷ</button>
+      </div>
+    </form>
+  );
+}
+
+/** Whole-sentence meaning, click to edit; Enter or leaving the field saves, Esc cancels. */
+function Translation({ value, onSave }: { value: string; onSave: (t: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const done = (save: boolean) => {
+    if (save) onSave(draft.trim());
+    setEditing(false);
+  };
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        aria-label="Nghĩa của câu"
+        className={cn(field, 'mt-3 h-11 text-base')}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => done(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') done(true);
+          if (e.key === 'Escape') done(false);
+        }}
+      />
+    );
+  }
+  return (
+    <p className="mt-3 flex items-start gap-2 border-l-2 border-primary/40 pl-3 text-lg">
+      <span className={cn('flex-1', !value && 'text-muted-foreground')}>{value || 'Chưa có nghĩa của câu.'}</span>
+      <button
+        onClick={() => {
+          setDraft(value);
+          setEditing(true);
+        }}
+        aria-label="Sửa nghĩa của câu"
+        className="rounded-md p-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        <Pencil className="size-4" />
+      </button>
+    </p>
+  );
+}
