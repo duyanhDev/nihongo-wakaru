@@ -1,18 +1,17 @@
 'use client';
-import { GoogleLogin } from '@react-oauth/google';
 import { LogOut } from 'lucide-react';
-import { toast } from 'sonner';
-import { useUser } from '@/lib/auth';
+import { label, useUser } from '@/lib/auth';
+import { SignInDialog } from '@/components/password-sign-in';
 import { cn } from '@/lib/utils';
 
-/** Sign in with Google, or show who is signed in. `compact` = icon only, for the collapsed sidebar. */
+/** Sign-in button, or show who is signed in. `compact` = icon only, for the collapsed sidebar. */
 export function AccountButton({ compact, className }: { compact?: boolean; className?: string }) {
-  const { user, loading, login, logout } = useUser();
+  const { user, loading, logout } = useUser();
 
   if (loading) return <div className={cn('h-10', className)} aria-hidden />;
 
   if (user) {
-    const name = user.name ?? user.email;
+    const name = label(user);
     return (
       <div className={cn('flex items-center gap-3', compact && 'flex-col', className)}>
         {user.picture ? (
@@ -24,7 +23,7 @@ export function AccountButton({ compact, className }: { compact?: boolean; class
         {!compact && (
           <span className="min-w-0 flex-1 text-sm">
             <span className="block truncate font-medium">{name}</span>
-            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+            <span className="block truncate text-xs text-muted-foreground">{user.username ?? user.email}</span>
           </span>
         )}
         <button
@@ -39,21 +38,9 @@ export function AccountButton({ compact, className }: { compact?: boolean; class
     );
   }
 
-  if (!process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID) {
-    return <p className={cn('text-xs text-muted-foreground', className)}>Chưa cấu hình đăng nhập Google.</p>;
-  }
   return (
     <div className={className}>
-      <GoogleLogin
-        type={compact ? 'icon' : 'standard'}
-        shape="pill"
-        text="signin_with"
-        width={compact ? undefined : 216}
-        onSuccess={({ credential }) => {
-          if (credential) login(credential).catch((e: Error) => toast.error(e.message));
-        }}
-        onError={() => toast.error('Đăng nhập Google không thành công.')}
-      />
+      <SignInDialog compact={compact} />
     </div>
   );
 }

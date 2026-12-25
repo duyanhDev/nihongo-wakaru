@@ -2,7 +2,8 @@
 import { toast } from 'sonner';
 import useSWR from 'swr';
 import { api, getJson } from '@/lib/api';
-import { useUser, type Role, type User } from '@/lib/auth';
+import { ResetPassword } from '@/components/reset-password';
+import { label, useUser, type Role, type User } from '@/lib/auth';
 
 const KEY = '/api/admin/users';
 const LABEL: Record<Role, string> = { user: 'Người dùng', editor: 'Biên tập viên', admin: 'Quản trị viên' };
@@ -18,7 +19,7 @@ export function RolesAdmin() {
       optimisticData: (list) => list?.map((x) => (x.id === u.id ? { ...x, role } : x)) ?? [],
       rollbackOnError: true,
       revalidate: false,
-    }).then(() => toast.success(`Đã đổi vai trò của ${u.name ?? u.email}.`), (e: Error) => void toast.error(e.message));
+    }).then(() => toast.success(`Đã đổi vai trò của ${label(u)}.`), (e: Error) => void toast.error(e.message));
 
   return (
     <div className="space-y-3">
@@ -29,14 +30,15 @@ export function RolesAdmin() {
         {data?.map((u) => (
           <li key={u.id} className="flex items-center gap-3 p-3">
             <span className="min-w-0 flex-1 text-sm">
-              <span className="block truncate font-medium">{u.name ?? u.email}</span>
-              <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
+              <span className="block truncate font-medium">{label(u)}</span>
+              <span className="block truncate text-xs text-muted-foreground">{u.username ?? u.email}</span>
             </span>
+            {u.username && <ResetPassword u={u} />}
             <select
               value={u.role}
               disabled={u.id === me.id}
               title={u.id === me.id ? 'Không thể đổi vai trò của chính mình' : undefined}
-              aria-label={`Vai trò của ${u.name ?? u.email}`}
+              aria-label={`Vai trò của ${label(u)}`}
               onChange={(e) => setRole(u, e.target.value as Role)}
               className="h-9 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
             >

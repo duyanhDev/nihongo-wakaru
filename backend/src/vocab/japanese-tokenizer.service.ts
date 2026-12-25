@@ -46,6 +46,8 @@ export class JapaneseTokenizerService {
     let head: kuromoji.IpadicFeatures | null = null; // verb/adjective that can absorb its endings
 
     for (const t of raw) {
+      // punctuation (。、！ ...) and a lone ー (from a "-" separator like "Haru-san") are not words
+      if (t.pos === '記号' || /^ー+$/.test(t.surface_form)) continue;
       const prev = out[out.length - 1];
       const isEnding =
         t.pos === '助動詞' ||

@@ -73,7 +73,8 @@ export function VocabDiagram({ result, onTranslation, onWord, canEdit }: Props) 
         <Translation value={translation} onSave={onTranslation} canEdit={canEdit} />
       </section>
 
-      <ol className="grid items-stretch gap-x-3 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+      {/* As many columns as fit (cards stay >= 10.5rem), never more than 6: follows the real width, so opening/closing the sidebar reflows it. */}
+      <ol className="grid items-stretch gap-x-3 gap-y-8" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(max(10.5rem, calc((100% - 5 * 0.75rem) / 6)), 1fr))' }}>
         {items.map((w, i) => (
           <li key={i} data-pos={w.part_of_speech_color} className="flex flex-col items-center gap-1.5">
             <span className="pos-tint pos-ink flex flex-col items-center rounded-xl border-2 px-5 py-1.5">
@@ -123,8 +124,8 @@ function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: V
   const [editing, setEditing] = useState(false);
   const saved = isSaved(w);
   return (
-    <article className="pos-tint relative flex w-full flex-1 flex-col gap-3 rounded-2xl border p-4">
-      <div className="absolute top-3 right-3 flex gap-1.5">
+    <article className="pos-tint @container relative flex w-full min-w-0 flex-1 flex-col gap-3 rounded-2xl border p-3 @[16rem]:p-4">
+      <div className="flex justify-end gap-1.5 @[16rem]:absolute @[16rem]:top-3 @[16rem]:right-3">
         <button className={iconBtn} aria-label={`Nghe phát âm ${w.kana}`} onClick={() => speak(w.kana)}>
           <Volume2 className="size-4" />
         </button>
@@ -139,8 +140,8 @@ function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: V
           <Bookmark className={cn('size-4', saved && 'fill-current')} />
         </button>
       </div>
-      <div className="pr-24">
-        <div lang="ja" className="font-jp text-3xl leading-tight font-black">{w.kanji ?? w.kana}</div>
+      <div className="@[16rem]:pr-24">
+        <div lang="ja" className="font-jp text-2xl leading-tight font-black break-words @[16rem]:text-3xl">{w.kanji ?? w.kana}</div>
         <div className="mt-1 text-sm text-muted-foreground">
           {w.kanji && <span lang="ja">{w.kana} · </span>}
           <span className="italic">{w.romaji}</span>
@@ -160,7 +161,7 @@ function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: V
         ) : (
           <>
             <div className="flex items-start justify-between gap-2">
-              <div className="text-lg font-semibold">{w.meaning_vi}</div>
+              <div className="text-base font-semibold @[16rem]:text-lg">{w.meaning_vi}</div>
                     {canEdit && (
                       <button
                         onClick={() => setEditing(true)}

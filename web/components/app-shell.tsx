@@ -7,11 +7,11 @@ import { toggleTheme, useTheme } from '@/lib/theme';
 
 export type View = 'analyze' | 'saved' | 'catalog' | 'settings';
 
-const NAV: { id: View; label: string; icon: LucideIcon }[] = [
-  { id: 'analyze', label: 'Phân tích câu', icon: Layers },
-  { id: 'saved', label: 'Từ vựng đã lưu', icon: Bookmark },
-  { id: 'catalog', label: 'Danh mục từ vựng', icon: Library },
-  { id: 'settings', label: 'Cài đặt', icon: Settings },
+const NAV: { id: View; label: string; short: string; icon: LucideIcon }[] = [
+  { id: 'analyze', label: 'Phân tích câu', short: 'Phân tích', icon: Layers },
+  { id: 'saved', label: 'Từ vựng đã lưu', short: 'Đã lưu', icon: Bookmark },
+  { id: 'catalog', label: 'Danh mục từ vựng', short: 'Danh mục', icon: Library },
+  { id: 'settings', label: 'Cài đặt', short: 'Cài đặt', icon: Settings },
 ];
 
 interface Props {
@@ -50,9 +50,10 @@ export function AppShell({ view, onNavigate, savedCount, children }: Props) {
               title={collapsed ? label : undefined}
               className={cn(
                 'relative flex h-11 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                view === id ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground',
+                view === id ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground' : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground',
               )}
             >
+              {view === id && <span aria-hidden className="absolute top-2.5 bottom-2.5 left-0 w-1 rounded-r-full bg-primary" />}
               <Icon className="size-5" />
               {!collapsed && <span className="flex-1">{label}</span>}
               {id === 'saved' && savedCount > 0 && (
@@ -65,24 +66,32 @@ export function AppShell({ view, onNavigate, savedCount, children }: Props) {
         </nav>
 
         {/* <ThemeButton className={cn('h-11', collapsed ? 'w-11 justify-center' : 'gap-3 px-3')} showLabel={!collapsed} /> */}
-        <AccountButton compact={collapsed} className={cn('mb-3 border-t pt-3', collapsed && 'w-full items-center')} />
+        <AccountButton compact={collapsed} className={cn('border-t pt-4', collapsed ? 'w-full items-center' : 'w-full')} />
       </aside>
 
-      <div className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-12">{children}</div>
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-background/90 px-4 py-2.5 backdrop-blur lg:hidden">
+        <span lang="ja" aria-hidden className="font-jp grid size-8 place-items-center rounded-md bg-(--shu) text-base font-black text-white">言</span>
+        <span className="flex-1 text-lg font-bold tracking-tight">IFS</span>
+        <AccountButton compact />
+      </header>
+
+      <div className="mx-auto max-w-[96rem] px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-12">{children}</div>
 
       <nav aria-label="Chính" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-sidebar lg:hidden">
-        {NAV.map(({ id, label, icon: Icon }) => (
+        {NAV.map(({ id, label, short, icon: Icon }) => (
           <button
             key={id}
             onClick={() => onNavigate(id)}
             aria-current={view === id ? 'page' : undefined}
+            aria-label={label}
             className={cn(
-              'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-              view === id ? 'text-primary' : 'text-muted-foreground',
+              'relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+              view === id ? 'font-semibold text-primary' : 'text-muted-foreground',
             )}
           >
+            {view === id && <span aria-hidden className="absolute inset-x-5 top-0 h-0.5 rounded-b-full bg-primary" />}
             <Icon className="size-5" />
-            {label.split(' ').slice(-2).join(' ')}
+            {short}
           </button>
         ))}
       </nav>

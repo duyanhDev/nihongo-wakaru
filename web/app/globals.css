@@ -166,3 +166,11 @@
     @apply font-sans;
   }
 }
+/* Hanko seal pressed onto the sign-in card. Plays when the mode changes, not on its own. */
+@keyframes stamp {
+  0% { transform: rotate(-6deg) scale(1.7); opacity: 0; }
+  60% { transform: rotate(-6deg) scale(0.94); opacity: 1; }
+  100% { transform: rotate(-6deg) scale(1); opacity: 1; }
+}
+.seal { transform: rotate(-6deg); animation: stamp 0.32s cubic-bezier(0.3, 0, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .seal { animation: none; } }

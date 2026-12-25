@@ -1,17 +1,22 @@
 'use client';
 import useSWR, { useSWRConfig } from 'swr';
+import { api } from '@/lib/api';
 
 export type Role = 'user' | 'editor' | 'admin';
 
 export interface User {
   id: number;
-  email: string;
+  email: string | null;
+  username: string | null;
   name: string | null;
   picture: string | null;
   role: Role;
 }
 
 /** Editors and admins may change the shared words and translations. The server checks this again on every edit. */
+/** Best name to show for a user, whichever way they signed up. */
+export const label = (u: Pick<User, 'name' | 'username' | 'email'>) => u.name ?? u.username ?? u.email ?? '?';
+
 export const canEdit = (u: User | null) => u?.role === 'editor' || u?.role === 'admin';
 
 const ME = '/api/auth/me';
@@ -42,6 +47,10 @@ export function useUser() {
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(Array.isArray(body?.message) ? body.message[0] : body?.message ?? `Lỗi ${res.status}`);
       await mutate(ME, body, { revalidate: false });
+    },
+    /** Username/password sign-in or sign-up. Throws with a Vietnamese message on failure. */
+    async signIn(mode: 'login' | 'register', username: string, password: string) {
+      await mutate(ME, await api<User>('POST', `/api/auth/${mode}`, { username, password }), { revalidate: false });
     },
     async logout() {
       await fetch('/api/auth/logout', { method: 'POST' });

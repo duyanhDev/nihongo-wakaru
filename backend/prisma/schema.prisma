@@ -31,8 +31,11 @@ model Word {
 // Signed in with Google. google_id is Google's stable "sub", never the email (emails can change).
 model User {
   id        Int             @id @default(autoincrement())
-  googleId  String          @unique @map("google_id")
-  email     String
+  googleId  String?         @unique @map("google_id")
+  email     String?
+  // Password accounts: username is lowercase; passwordHash is "salt:scrypt" hex. Google accounts have neither.
+  username     String?      @unique
+  passwordHash String?      @map("password_hash")
   // user | editor | admin. Editors and admins may edit shared words and translations; admins also grant roles.
   role      String          @default("user")
   name      String?
