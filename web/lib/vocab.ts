@@ -26,6 +26,9 @@ const SAMPLE_ITEMS: VocabItem[] = [
   { surface: 'ください', dictionary_form: 'くださる', kanji: '下さる', kana: 'くださる', romaji: 'kudasaru', meaning_vi: 'Xin hãy', part_of_speech: 'Cách nói lịch sự', part_of_speech_color: 'purple', grammar_note: 'Đứng sau dạng て để nhờ vả lịch sự.' },
 ];
 
+// Trailing slashes are stripped: "https://x.app/" + "/vocab" made "//vocab", which Vercel redirects and CORS preflight rejects.
+const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+
 export const SAMPLE: ParseResult = {
   translation: 'Xin nói chậm thôi ạ!',
   items: SAMPLE_ITEMS.map((w, i) => ({ ...w, surface_romaji: ['yukkuri', 'hanashite', 'kudasai'][i] })),
@@ -33,7 +36,7 @@ export const SAMPLE: ParseResult = {
 
 export async function parseSentence(text: string): Promise<ParseResult> {
   if (process.env.NEXT_PUBLIC_USE_SAMPLE === '1') return SAMPLE;
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/vocab/parse`, {
+  const res = await fetch(`${API}/vocab/parse`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
@@ -53,13 +56,13 @@ export interface DbSentence {
 /** Sentences stored in the database, newest id first. Empty when the backend has no DB. */
 export async function fetchSentences(): Promise<DbSentence[]> {
   if (process.env.NEXT_PUBLIC_USE_SAMPLE === '1') return [];
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/vocab/sentences`);
+  const res = await fetch(`${API}/vocab/sentences`);
   if (!res.ok) throw new Error(`Lỗi ${res.status}`);
   return res.json();
 }
 
 export async function saveSentence(sentence: string, translation: string) {
-  await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/vocab/sentences`, {
+  await fetch(`${API}/vocab/sentences`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sentence, translation }),
