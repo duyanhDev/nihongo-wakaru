@@ -36,6 +36,15 @@ export class VocabController {
   }
 
   // The two item routes come before `sentences/:id`, or "item" would be read as an id.
+  @Post('sentences/item')
+  @HttpCode(200)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('editor', 'admin')
+  async addItem(@Req() req: any, @Body() dto: EditItemDto) {
+    await this.vocab.addItem(dto.sentence, dto.index, dto.item);
+    this.audit.log(req, 'item_add', { target: dto.sentence, detail: { word: dto.item.surface } });
+  }
+
   @Patch('sentences/item')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')

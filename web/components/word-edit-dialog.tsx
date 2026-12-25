@@ -19,13 +19,23 @@ function Field({ label, className, children }: { label: string; className?: stri
 interface Props {
   word: VocabItem;
   colors: Record<PosColor, string>;
-  onSave: (w: VocabItem) => void;
+  /**
+   * `index` is only given in add mode: where in the sentence the new card goes.
+   * Example: places = ['Đầu câu', 'Sau "すみません"', 'Sau "ハウス"'] and the editor picks 'Sau "すみません"' -> index 1.
+   */
+  onSave: (w: VocabItem, index?: number) => void;
   onClose: () => void;
+  /** Add mode: `surface` is editable and the card's place in the sentence is chosen from `places`. */
+  places?: string[];
 }
 
 /** Every field of a card in one dialog. The word as written in the sentence (`surface`) stays fixed: it is the sentence itself. */
-export function WordEditDialog({ word, colors, onSave, onClose }: Props) {
+export function WordEditDialog({ word, colors, onSave, onClose, places }: Props) {
+  const adding = !!places;
+  // Position as an index into the sentence's words (0 = first). Default: the end, i.e. after the last word.
+  const [at, setAt] = useState(places ? places.length - 1 : 0);
   const [v, setV] = useState({
+    surface: word.surface,
     dictionary_form: word.dictionary_form,
     kanji: word.kanji ?? '',
     kana: word.kana,
@@ -49,9 +59,11 @@ export function WordEditDialog({ word, colors, onSave, onClose }: Props) {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
+              const surface = v.surface.trim() || word.surface;
               onSave({
                 ...word,
-                dictionary_form: v.dictionary_form.trim() || word.dictionary_form,
+                surface,
+                dictionary_form: v.dictionary_form.trim() || surface,
                 kanji: v.kanji.trim() || null,
                 kana: v.kana.trim(),
                 romaji: v.romaji.trim(),
@@ -62,15 +74,27 @@ export function WordEditDialog({ word, colors, onSave, onClose }: Props) {
                 grammar_note: v.grammar_note.trim(),
                 example: v.example.trim(),
                 example_vi: v.example_vi.trim(),
-              });
+              }, adding ? at : undefined);
             }}
           >
             <Dialog.Title className="text-lg font-semibold">
-              Sửa từ <span lang="ja" className="font-jp font-black">{word.surface}</span>
+              {adding ? 'Thêm từ vào câu' : <>Sửa từ <span lang="ja" className="font-jp font-black">{word.surface}</span></>}
             </Dialog.Title>
-            <Dialog.Description className="text-sm text-muted-foreground">Bản sửa áp dụng cho mọi câu có từ này và mọi người dùng.</Dialog.Description>
+            <Dialog.Description className="text-sm text-muted-foreground">Bản lưu áp dụng cho mọi câu có từ này và mọi người dùng.</Dialog.Description>
 
             <div className="grid gap-3 sm:grid-cols-2">
+              {adding && (
+                <>
+                  <Field label="Từ trong câu"><input required autoFocus lang="ja" className={cn(field, 'font-jp')} {...bind('surface')} /></Field>
+                  <Field label="Vị trí">
+                    <select className={field} value={at} onChange={(e) => setAt(Number(e.target.value))}>
+                      {places.map((p, i) => (
+                        <option key={i} value={i}>{p}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </>
+              )}
               <Field label="Dạng gốc"><input required lang="ja" className={cn(field, 'font-jp')} {...bind('dictionary_form')} /></Field>
               <Field label="Kanji"><input lang="ja" className={cn(field, 'font-jp')} {...bind('kanji')} /></Field>
               <Field label="Cách đọc (kana)"><input required lang="ja" className={cn(field, 'font-jp')} {...bind('kana')} /></Field>
@@ -92,7 +116,7 @@ export function WordEditDialog({ word, colors, onSave, onClose }: Props) {
 
             <div className="flex justify-end gap-2">
               <Dialog.Close render={<Button type="button" variant="outline" />}>Huỷ</Dialog.Close>
-              <Button type="submit">Lưu</Button>
+              <Button type="submit">{adding ? 'Thêm từ' : 'Lưu'}</Button>
             </div>
           </form>
         </Dialog.Popup>

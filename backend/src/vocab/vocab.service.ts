@@ -119,6 +119,26 @@ export class VocabService {
     await this.prisma.sentence.update({ where: { id: row.id }, data: { result: json({ ...result, items: result.items.map((w, i) => (i === index ? item : w)) }) } });
   }
 
+  /**
+   * Editor puts a card into a sentence at `index` (0 = first). Also what "undo delete" calls. The sentence text follows its words.
+   * Example: sentence "すみませんハウス", add はるさん at index 1 -> items [すみません, はるさん, ハウス], sentence "すみませんはるさんハウス".
+   * index may equal items.length (append); anything larger means the sentence changed since the editor loaded it -> 409.
+   */
+  async addItem(sentence: string, index: number, item: VocabItem) {
+    const row = await this.prisma.sentence.findUnique({ where: { sentence } });
+    const result = row?.result as unknown as ParseResult | undefined;
+    if (!row || !result) throw new NotFoundException('Không tìm thấy câu này trong danh mục.');
+    if (index > result.items.length) throw new ConflictException('Câu đã thay đổi, hãy tải lại rồi thử lại.');
+    await this.editWord(item);
+    const items = [...result.items.slice(0, index), item, ...result.items.slice(index)];
+    try {
+      await this.prisma.sentence.update({ where: { id: row.id }, data: { sentence: items.map((w) => w.surface).join(''), result: json({ ...result, items }) } });
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new ConflictException('Đã có một câu giống hệt sau khi thêm từ này.');
+      throw e;
+    }
+  }
+
   /** Editor removes one card from a sentence. The sentence text is its words joined, so the stored text changes too. */
   async removeItem(sentence: string, index: number, surface: string) {
     const row = await this.prisma.sentence.findUnique({ where: { sentence } });

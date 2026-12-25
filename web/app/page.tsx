@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Library, Monitor, Moon, Sparkles, Sun } from 'lucide-react';
 import { useSWRConfig } from 'swr';
 import { toast } from 'sonner';
@@ -32,6 +32,11 @@ export default function Home() {
   const [view, setView] = useState<View>('analyze');
   const [text, setText] = useState('Yukkuri hanashite kudasai');
   const [result, setResult] = useState<ParseResult | null>(null);
+  // Undo runs long after the click that made it, so it reads the sentence as it is now, not as it was then.
+  const resultRef = useRef(result);
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -97,6 +102,34 @@ export default function Home() {
     }
   }
 
+  /**
+   * Put a card into the sentence at `index`. Two callers:
+   *  - "Thêm từ vào câu" button: the editor types a new word and picks where it goes.
+   *  - "Hoàn tác" on the delete toast: puts the removed card back where it was.
+   * Example: the sentence is [すみません, ハウス, は] and the editor adds はるさん at index 1
+   *          -> [すみません, はるさん, ハウス, は]; the stored sentence text becomes "すみませんはるさんハウスは".
+   */
+  async function addWord(index: number, item: VocabItem) {
+    const before = resultRef.current;
+    if (!before) return;
+    const sentence = before.items.map((x) => x.surface).join('');
+    setResult({ ...before, items: [...before.items.slice(0, index), item, ...before.items.slice(index)] });
+    try {
+      await api('POST', '/api/vocab/sentences/item', { sentence, index, item });
+      catalog.refresh(); // the sentence's text changed
+      mutate(WORDS_KEY);
+      toast.success('Đã thêm từ vào câu.');
+    } catch (err) {
+      setResult(before);
+      toast.error((err as Error).message);
+    }
+  }
+
+  /**
+   * Remove card `i`. The sentence text is its words joined, so the top line loses that word too.
+   * Example: [すみません, はるさん, ハウス] remove i=1 -> [すみません, ハウス]. The toast offers "Hoàn tác",
+   * which calls addWord(1, はるさん) and brings it back in the same place.
+   */
   async function removeWord(i: number) {
     if (!result) return;
     const before = result;
@@ -105,7 +138,8 @@ export default function Home() {
     try {
       await api('DELETE', `/api/vocab/sentences/item?${q}`);
       catalog.refresh(); // the sentence's text changed
-      toast.success('Đã xoá từ khỏi câu.');
+      const removed = before.items[i];
+      toast.success('Đã xoá từ khỏi câu.', { duration: 8000, action: { label: 'Hoàn tác', onClick: () => addWord(i, removed) } });
     } catch (err) {
       setResult(before);
       toast.error((err as Error).message);
@@ -145,7 +179,7 @@ export default function Home() {
           </form>
           {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
           {result ? (
-            <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} onRemoveWord={removeWord} canEdit={canEdit(user)} />
+            <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} onRemoveWord={removeWord} onAddWord={addWord} canEdit={canEdit(user)} />
           ) : (
             !error && !loading && <p className="text-muted-foreground">Nhập một câu rồi bấm Phân tích để xem từng từ, cách đọc và nghĩa.</p>
           )}

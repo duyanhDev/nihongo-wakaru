@@ -255,5 +255,15 @@ describe('shared catalog', () => {
       await remove(0, 'ああ').expect(409);
       await remove(0, 'ああ', 1).expect(403);
     });
+    it('add puts a card back at its place (undo) and the sentence text follows; bad place is 409', async () => {
+      prisma.sentence.findUnique.mockResolvedValue({ ...row, sentence: 'いい', result: { translation: 't', items: [word('いい')] } });
+      const post = (index: number, item = word('ああ')) => api().post('/vocab/sentences/item').set('Cookie', cookie(2)).send({ sentence: 'いい', index, item });
+      await post(0).expect(200);
+      const { data } = prisma.sentence.update.mock.calls[0][0];
+      expect(data.sentence).toBe('ああいい');
+      expect(data.result.items.map((w: any) => w.surface)).toEqual(['ああ', 'いい']);
+      expect(prisma.word.upsert).toHaveBeenCalled();
+      await post(5).expect(409);
+    });
   });
 });

@@ -30,6 +30,7 @@ const ACTIONS: Record<string, string> = {
   role_change: 'Đổi vai trò',
   word_edit: 'Sửa từ',
   item_edit: 'Sửa thẻ',
+  item_add: 'Thêm thẻ',
   item_remove: 'Xoá thẻ',
   sentence_add: 'Thêm câu',
   sentence_remove: 'Xoá câu',

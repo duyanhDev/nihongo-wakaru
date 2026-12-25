@@ -1,8 +1,9 @@
 'use client';
 import { useState, type CSSProperties } from 'react';
-import { ArrowDown, BookOpen, Bookmark, Pencil, Trash2, Volume2 } from 'lucide-react';
+import { ArrowDown, BookOpen, Bookmark, Pencil, Plus, Trash2, Volume2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { WordEditDialog } from '@/components/word-edit-dialog';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { speak } from '@/lib/speak';
 import { useSavedWords } from '@/lib/saved-words';
@@ -17,6 +18,8 @@ export const POS_LABEL = {
   gray: 'Trợ từ',
 } as const;
 
+const BLANK: VocabItem = { surface: '', dictionary_form: '', kanji: null, kana: '', romaji: '', surface_romaji: '', meaning_vi: '', part_of_speech: '', part_of_speech_color: 'gray', grammar_note: '', example: '', example_vi: '' };
+
 const textBtn = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
 
 const iconBtn =
@@ -27,12 +30,14 @@ interface Props {
   onTranslation: (t: string) => void;
   onWord: (index: number, w: VocabItem) => void;
   onRemoveWord: (index: number) => void;
+  onAddWord: (index: number, w: VocabItem) => void;
   /** Editors and admins only: the words and translation are shared by everyone. */
   canEdit: boolean;
 }
 
-export function VocabDiagram({ result, onTranslation, onWord, onRemoveWord, canEdit }: Props) {
+export function VocabDiagram({ result, onTranslation, onWord, onRemoveWord, onAddWord, canEdit }: Props) {
   const { items, translation } = result;
+  const [adding, setAdding] = useState(false);
   const sentence = items.map((i) => i.surface).join('');
   // Conjugated words carry the grammar the learner needs; fall back to every note if none conjugate.
   const conjugated = items.filter((i) => i.dictionary_form !== i.surface && i.grammar_note);
@@ -91,6 +96,28 @@ export function VocabDiagram({ result, onTranslation, onWord, onRemoveWord, canE
           </li>
         ))}
       </ol>
+
+      {/* Editors can put a word back (or add a new one) after deleting a card: pick the place in the dialog. */}
+      {canEdit && (
+        <div>
+          <Button variant="outline" size="lg" onClick={() => setAdding(true)}>
+            <Plus /> Thêm từ vào câu
+          </Button>
+        </div>
+      )}
+      {adding && (
+        <WordEditDialog
+          word={BLANK}
+          colors={POS_LABEL}
+          // [すみません, ハウス] -> ['Đầu câu', 'Sau "すみません"', 'Sau "ハウス"']: option i means "insert at index i".
+          places={['Đầu câu', ...items.map((w) => `Sau "${w.surface}"`)]}
+          onClose={() => setAdding(false)}
+          onSave={(w, at) => {
+            onAddWord(at ?? items.length, w);
+            setAdding(false);
+          }}
+        />
+      )}
 
       <section className="flex flex-col gap-3 rounded-2xl border bg-card p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5">
         <h2 className="flex shrink-0 items-center gap-2 font-semibold">
