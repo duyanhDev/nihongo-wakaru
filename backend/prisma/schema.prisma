@@ -9,35 +9,53 @@ datasource db {
 }
 
 model Word {
-  id             Int      @id @default(autoincrement())
+  id             Int             @id @default(autoincrement())
   surface        String
-  dictionaryForm String   @map("dictionary_form")
+  dictionaryForm String          @map("dictionary_form")
   kanji          String?
   kana           String
   romaji         String
-  meaningVi      String   @map("meaning_vi")
-  partOfSpeech   String   @map("part_of_speech")
-  grammarNote    String?  @map("grammar_note")
-  createdAt      DateTime @default(now()) @map("created_at")
+  meaningVi      String          @map("meaning_vi")
+  partOfSpeech   String          @map("part_of_speech")
+  grammarNote    String?         @map("grammar_note")
+  createdAt      DateTime        @default(now()) @map("created_at")
   saved          UserSavedWord[]
+  // Latest full version of the word (a VocabItem). `words` columns lack colour/example, and editors change this one.
+  data           Json?
 
   @@unique([surface, dictionaryForm])
   @@map("words")
 }
 
-// Spaced repetition (SM-2 style) state per user+word. user_id is a plain string until auth is added.
+// Signed in with Google. google_id is Google's stable "sub", never the email (emails can change).
+model User {
+  id        Int             @id @default(autoincrement())
+  googleId  String          @unique @map("google_id")
+  email     String
+  // user | editor | admin. Editors and admins may edit shared words and translations; admins also grant roles.
+  role      String          @default("user")
+  name      String?
+  picture   String?
+  createdAt DateTime        @default(now()) @map("created_at")
+  saved     UserSavedWord[]
+
+  @@map("users")
+}
+
+// Spaced repetition (SM-2 style) state per user+word.
 model UserSavedWord {
-  id           Int       @id @default(autoincrement())
-  userId       String    @map("user_id")
-  wordId       Int       @map("word_id")
-  status       String    @default("new") // new | learning | review | mastered
-  easeFactor   Float     @default(2.5) @map("ease_factor")
-  intervalDays Int       @default(0) @map("interval_days")
-  reviewCount  Int       @default(0) @map("review_count")
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wordId         Int       @map("word_id")
+  status         String    @default("new") // new | learning | review | mastered
+  easeFactor     Float     @default(2.5) @map("ease_factor")
+  intervalDays   Int       @default(0) @map("interval_days")
+  reviewCount    Int       @default(0) @map("review_count")
   lastReviewedAt DateTime? @map("last_reviewed_at")
-  nextReviewAt DateTime? @map("next_review_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  word         Word      @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  nextReviewAt   DateTime? @map("next_review_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  word           Word      @relation(fields: [wordId], references: [id], onDelete: Cascade)
 
   @@unique([userId, wordId])
   @@index([userId, nextReviewAt])
@@ -49,7 +67,12 @@ model Sentence {
   id          Int      @id @default(autoincrement())
   sentence    String   @unique
   translation String
+  result      Json?
+  // Order in the shared catalog, smallest first. Editors drag sentences, so it is not tied to id; a move sets the midpoint
+  // between its new neighbours (no renumbering of the rest).
+  position    Float    @default(0)
   createdAt   DateTime @default(now()) @map("created_at")
 
+  @@index([position])
   @@map("sentences")
 }

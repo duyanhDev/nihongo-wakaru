@@ -1,15 +1,16 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import { Bookmark, History, Layers, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, type LucideIcon } from 'lucide-react';
+import { Bookmark, Layers, Library, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, type LucideIcon } from 'lucide-react';
+import { AccountButton } from '@/components/account-button';
 import { cn } from '@/lib/utils';
 import { toggleTheme, useTheme } from '@/lib/theme';
 
-export type View = 'analyze' | 'saved' | 'history' | 'settings';
+export type View = 'analyze' | 'saved' | 'catalog' | 'settings';
 
 const NAV: { id: View; label: string; icon: LucideIcon }[] = [
   { id: 'analyze', label: 'Phân tích câu', icon: Layers },
   { id: 'saved', label: 'Từ vựng đã lưu', icon: Bookmark },
-  { id: 'history', label: 'Lịch sử học tập', icon: History },
+  { id: 'catalog', label: 'Danh mục từ vựng', icon: Library },
   { id: 'settings', label: 'Cài đặt', icon: Settings },
 ];
 
@@ -62,7 +63,9 @@ export function AppShell({ view, onNavigate, savedCount, children }: Props) {
             </button>
           ))}
         </nav>
-        <ThemeButton className={cn('h-11', collapsed ? 'w-11 justify-center' : 'gap-3 px-3')} showLabel={!collapsed} />
+
+        {/* <ThemeButton className={cn('h-11', collapsed ? 'w-11 justify-center' : 'gap-3 px-3')} showLabel={!collapsed} /> */}
+        <AccountButton compact={collapsed} className={cn('mb-3 border-t pt-3', collapsed && 'w-full items-center')} />
       </aside>
 
       <div className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-12">{children}</div>

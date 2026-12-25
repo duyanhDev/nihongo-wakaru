@@ -1,8 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JapaneseTokenizerService } from './japanese-tokenizer.service';
 import { LlmService } from './llm.service';
 import { ParseResult, VocabItem } from './types';
+import { ensureWord, json, wordCols, wordItem, wordKey, wordWhere } from './word-store';
+
+const PAGE = 50;
+const STEP = 1000; // gap between neighbours when a sentence goes first or last
 
 @Injectable()
 export class VocabService {
@@ -13,52 +18,145 @@ export class VocabService {
     private prisma: PrismaService,
   ) {}
 
+  private get hasDb() {
+    return !!process.env.DATABASE_URL;
+  }
+
+  /** A sentence analysed before (by anyone) comes straight from the catalog: no LLM call, and it carries the latest edits. */
   async parse(text: string): Promise<ParseResult> {
-    const result = await this.llm.enrich(await this.tokenizer.tokenize(text));
+    const tokens = await this.tokenizer.tokenize(text);
+    const known = await this.known(tokens.map((t) => t.surface).join(''));
+    if (known) return known;
+    const enriched = await this.llm.enrich(tokens);
+    const result = { translation: enriched.translation, items: await this.withEdits(enriched.items) };
     await this.persist(result);
     return result;
   }
 
-  /** Analysed sentences, newest id first. Empty without a DB so the web falls back to its local history. */
-  async sentences() {
-    if (!process.env.DATABASE_URL) return [];
-    return this.prisma.sentence.findMany({ orderBy: { id: 'desc' }, take: 100 });
+  /** Catalog page in the editors' order (new sentences go first). `cursor` is the last position of the previous page. Empty without a DB. */
+  async sentences(cursor?: number) {
+    if (!this.hasDb) return { items: [], nextCursor: null };
+    const rows = await this.prisma.sentence.findMany({
+      where: cursor === undefined ? undefined : { position: { gt: cursor } },
+      orderBy: [{ position: 'asc' }, { id: 'desc' }],
+      take: PAGE + 1,
+      select: { id: true, sentence: true, translation: true, createdAt: true, position: true },
+    });
+    const items = rows.slice(0, PAGE);
+    return { items, nextCursor: rows.length > PAGE ? items[items.length - 1].position : null };
   }
 
-  async saveSentence(sentence: string, translation: string) {
-    if (!process.env.DATABASE_URL) return null;
-    // Find first, then write: a Postgres upsert burns a serial id on every conflict, which left gaps (#1, #5) in the list.
-    // Updating keeps the id, so the list stays ordered by when a sentence was first analysed.
-    const found = await this.prisma.sentence.findUnique({ where: { sentence } });
-    return found
-      ? this.prisma.sentence.update({ where: { sentence }, data: { translation } })
-      : this.prisma.sentence.create({ data: { sentence, translation } });
+  /** Editor adds a sentence from the catalog: same analysis as the Analyze screen (a known sentence is not analysed twice). */
+  async add(text: string) {
+    const { items } = await this.parse(text);
+    const row = await this.prisma.sentence.findUnique({
+      where: { sentence: items.map((w) => w.surface).join('') },
+      select: { id: true, sentence: true, translation: true, createdAt: true, position: true },
+    });
+    if (!row) throw new ServiceUnavailableException('Không lưu được câu vào danh mục, hãy thử lại.');
+    return row;
+  }
+
+  async remove(id: number) {
+    const { count } = await this.prisma.sentence.deleteMany({ where: { id } });
+    if (!count) throw new NotFoundException('Không tìm thấy câu này trong danh mục.');
+  }
+
+  /**
+   * Put sentence `id` right after `afterId` (null = first). Only that row changes: it takes the midpoint between its new neighbours.
+   * shortcut: after ~50 moves into the same gap the midpoint stops being distinct; then the whole list is renumbered once.
+   */
+  async move(id: number, afterId: number | null) {
+    if (afterId === id) throw new BadRequestException('Không thể đặt câu sau chính nó.');
+    const moved = await this.prisma.sentence.findUnique({ where: { id }, select: { id: true } });
+    if (!moved) throw new NotFoundException('Không tìm thấy câu này trong danh mục.');
+    const others = { id: { not: id } };
+
+    let lo: number | null = null; // position of the new previous neighbour
+    if (afterId !== null) {
+      const prev = await this.prisma.sentence.findUnique({ where: { id: afterId }, select: { position: true } });
+      if (!prev) throw new NotFoundException('Không tìm thấy câu đứng trước.');
+      lo = prev.position;
+    }
+    const next = await this.prisma.sentence.findFirst({
+      where: { ...others, ...(lo !== null && { position: { gt: lo } }) },
+      orderBy: { position: 'asc' },
+      select: { position: true },
+    });
+    const hi = next?.position ?? null;
+    const position = lo === null ? (hi === null ? 0 : hi - STEP) : hi === null ? lo + STEP : (lo + hi) / 2;
+
+    if ((lo !== null && position <= lo) || (hi !== null && position >= hi)) return this.renumber(id, afterId);
+    await this.prisma.sentence.update({ where: { id }, data: { position } });
+  }
+
+  private async renumber(id: number, afterId: number | null) {
+    const rest = await this.prisma.sentence.findMany({ where: { id: { not: id } }, orderBy: [{ position: 'asc' }, { id: 'desc' }], select: { id: true } });
+    const at = afterId === null ? 0 : rest.findIndex((r) => r.id === afterId) + 1;
+    const order = [...rest.slice(0, at).map((r) => r.id), id, ...rest.slice(at).map((r) => r.id)];
+    await this.prisma.$transaction(order.map((sid, i) => this.prisma.sentence.update({ where: { id: sid }, data: { position: i * STEP } })));
+  }
+
+  /** Editor changes a word for everyone: every sentence shows it from now on. */
+  async editWord(w: VocabItem) {
+    await this.prisma.word.upsert({ where: wordWhere(w), create: { ...wordCols(w), data: json(w) }, update: { ...wordCols(w), data: json(w) } });
+  }
+
+  editTranslation(sentence: string, translation: string) {
+    return this.setTranslation({ sentence }, translation);
+  }
+
+  editTranslationById(id: number, translation: string) {
+    return this.setTranslation({ id }, translation);
+  }
+
+  private async setTranslation(where: { id: number } | { sentence: string }, translation: string) {
+    const row = await this.prisma.sentence.findUnique({ where });
+    if (!row) throw new NotFoundException('Không tìm thấy câu này trong danh mục.');
+    const result = row.result && { ...(row.result as object), translation };
+    await this.prisma.sentence.update({ where: { id: row.id }, data: { translation, ...(result && { result: json(result) }) } });
+  }
+
+  private async known(sentence: string): Promise<ParseResult | null> {
+    if (!this.hasDb) return null;
+    try {
+      const row = await this.prisma.sentence.findUnique({ where: { sentence } });
+      if (!row?.result) return null; // rows from before `result` existed are analysed once more and filled in
+      const { items } = row.result as unknown as ParseResult;
+      return { translation: row.translation, items: await this.withEdits(items) };
+    } catch (e) {
+      this.log.warn(`Không đọc được danh mục: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /** Swap in the stored (possibly edited) version of every word we already know, so a word looks the same in every sentence. */
+  private async withEdits(items: VocabItem[]): Promise<VocabItem[]> {
+    if (!this.hasDb || !items.length) return items;
+    try {
+      const rows = await this.prisma.word.findMany({
+        where: { OR: items.map((w) => ({ surface: w.surface, dictionaryForm: w.dictionary_form })), data: { not: Prisma.DbNull } },
+      });
+      const byKey = new Map(rows.map((r) => [wordKey(wordItem(r)), wordItem(r)]));
+      return items.map((w) => byKey.get(wordKey(w)) ?? w);
+    } catch (e) {
+      this.log.warn(`Không đọc được bản sửa từ vựng: ${(e as Error).message}`);
+      return items;
+    }
   }
 
   /** Best-effort: a DB outage must not break the lookup itself. */
-  private async persist({ items, translation }: ParseResult) {
-    if (!process.env.DATABASE_URL) return;
+  private async persist(result: ParseResult) {
+    if (!this.hasDb) return;
     try {
-      const sentence = items.map((w) => w.surface).join('');
+      const sentence = result.items.map((w) => w.surface).join('');
+      const data = { translation: result.translation, result: json(result) };
+      // Find first, then write: a Postgres upsert burns a serial id on every conflict, which left gaps in the catalog.
+      const found = await this.prisma.sentence.findUnique({ where: { sentence } });
+      const first = found ? 0 : ((await this.prisma.sentence.aggregate({ _min: { position: true } }))._min.position ?? 0) - STEP;
       await Promise.all([
-        this.saveSentence(sentence, translation),
-        ...items.map((w) => {
-          const data = {
-            surface: w.surface,
-            dictionaryForm: w.dictionary_form,
-            kanji: w.kanji,
-            kana: w.kana,
-            romaji: w.romaji,
-            meaningVi: w.meaning_vi,
-            partOfSpeech: w.part_of_speech,
-            grammarNote: w.grammar_note,
-          };
-          return this.prisma.word.upsert({
-            where: { surface_dictionaryForm: { surface: w.surface, dictionaryForm: w.dictionary_form } },
-            create: data,
-            update: data,
-          });
-        }),
+        found ? this.prisma.sentence.update({ where: { sentence }, data }) : this.prisma.sentence.create({ data: { sentence, ...data, position: first } }),
+        ...result.items.map((w) => ensureWord(this.prisma, w)),
       ]);
     } catch (e) {
       this.log.warn(`Không lưu được từ vựng/câu vào DB: ${(e as Error).message}`);

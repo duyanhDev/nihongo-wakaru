@@ -1,22 +1,27 @@
 'use client';
 import { useState } from 'react';
-import { History, Monitor, Moon, Sparkles, Sun } from 'lucide-react';
+import { Library, Monitor, Moon, Sparkles, Sun } from 'lucide-react';
+import { useSWRConfig } from 'swr';
+import { toast } from 'sonner';
 import { AppShell, type View } from '@/components/app-shell';
-import { HistoryView } from '@/components/history-view';
-import { HistorySheet } from '@/components/history-sheet';
+import { CatalogView } from '@/components/catalog-view';
+import { CatalogSheet } from '@/components/catalog-sheet';
+import { RolesAdmin } from '@/components/roles-admin';
 import { SavedView } from '@/components/saved-view';
+import { AccountButton } from '@/components/account-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { VocabDiagram } from '@/components/vocab-diagram';
-import { useSavedWords } from '@/lib/saved-words';
-import { applyBank, remember, updateInBank } from '@/lib/word-bank';
+import { api } from '@/lib/api';
+import { canEdit, useUser } from '@/lib/auth';
+import { useCatalog, type CatalogEntry } from '@/lib/catalog';
+import { useSavedWords, WORDS_KEY } from '@/lib/saved-words';
 import { setTheme, useTheme, type Theme } from '@/lib/theme';
-import { sentenceKey, useVocabHistory, type HistoryEntry } from '@/lib/vocab-history';
 import { parseSentence, type ParseResult, type VocabItem } from '@/lib/vocab';
 
 const TITLES: Record<View, [string, string]> = {
   analyze: ['Học tiếng Nhật theo từng từ', 'Hiểu từng từ, nắm vững từng câu.'],
-  history: ['Lịch sử học tập', 'Các câu đã phân tích, xếp theo id.'],
+  catalog: ['Danh mục từ vựng', 'Các câu mọi người đã phân tích, mới nhất trước.'],
   saved: ['Từ vựng đã lưu', 'Ôn lại bằng danh sách, flashcard hoặc trắc nghiệm.'],
   settings: ['Cài đặt', 'Tuỳ chỉnh giao diện.'],
 };
@@ -25,12 +30,13 @@ export default function Home() {
   const [view, setView] = useState<View>('analyze');
   const [text, setText] = useState('Yukkuri hanashite kudasai');
   const [result, setResult] = useState<ParseResult | null>(null);
-  const [shown, setShown] = useState(''); // the sentence `result` belongs to, even if the input box changes
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const history = useVocabHistory();
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalog = useCatalog();
   const saved = useSavedWords();
+  const { user } = useUser();
+  const { mutate } = useSWRConfig();
   const [title, subtitle] = TITLES[view];
 
   function analyze(e: React.FormEvent) {
@@ -38,27 +44,13 @@ export default function Home() {
     return run(text);
   }
 
+  // The server answers a sentence anyone analysed before straight from the catalog, so repeats cost no LLM call.
   async function run(raw: string) {
-    const q = raw.trim();
     setError('');
-    // Seen before: reuse the stored result (with the learner's edits) instead of calling the API again.
-    // Entries saved without a translation are from before that existed, so those are fetched afresh.
-    const hit = history.entries.find((h) => sentenceKey(h.sentence) === sentenceKey(q) && h.result.translation);
-    if (hit) {
-      const r = { ...hit.result, items: applyBank(hit.result.items) };
-      setResult(r);
-      setShown(hit.sentence);
-      history.add(hit.sentence, r);
-      return;
-    }
     setLoading(true);
     try {
-      const fetched = await parseSentence(q);
-      const r = { ...fetched, items: applyBank(fetched.items) }; // known words keep their earlier data
-      remember(r.items);
-      setResult(r);
-      setShown(q);
-      history.add(q, r);
+      setResult(await parseSentence(raw.trim()));
+      catalog.refresh(); // a new sentence joins the catalog
     } catch (err) {
       setResult(null);
       setError((err as Error).message);
@@ -67,29 +59,40 @@ export default function Home() {
     }
   }
 
-  function openEntry(e: HistoryEntry) {
+  function openEntry(e: CatalogEntry) {
     setView('analyze');
     setText(e.sentence);
-    setResult({ ...e.result, items: applyBank(e.result.items) });
-    setShown(e.sentence);
-    setError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    return run(e.sentence);
   }
 
-  function editTranslation(translation: string) {
+  // Edits are shared by everyone and need an editor role; show the change at once and undo it if the server refuses.
+  async function editTranslation(translation: string) {
     if (!result) return;
-    const r = { ...result, translation };
-    setResult(r);
-    history.patch(shown, r);
+    const before = result;
+    setResult({ ...result, translation });
+    try {
+      await api('PATCH', '/api/vocab/sentences', { sentence: result.items.map((w) => w.surface).join(''), translation });
+      catalog.refresh();
+      toast.success('Đã lưu bản dịch.');
+    } catch (err) {
+      setResult(before);
+      toast.error((err as Error).message);
+    }
   }
 
-  function editWord(i: number, w: VocabItem) {
+  async function editWord(i: number, w: VocabItem) {
     if (!result) return;
-    const r = { ...result, items: result.items.map((x, j) => (j === i ? w : x)) };
-    setResult(r);
-    history.patch(shown, r);
-    updateInBank(w);
-    saved.update(w);
+    const before = result;
+    setResult({ ...result, items: result.items.map((x, j) => (j === i ? w : x)) });
+    try {
+      await api('PUT', '/api/vocab/words', w);
+      mutate(WORDS_KEY); // saved lists show the edited version
+      toast.success('Đã lưu chỉnh sửa.');
+    } catch (err) {
+      setResult(before);
+      toast.error((err as Error).message);
+    }
   }
 
   return (
@@ -100,13 +103,12 @@ export default function Home() {
           <p className="mt-1 text-muted-foreground">{subtitle}</p>
         </div>
         <button
-          onClick={() => setHistoryOpen(true)}
-          aria-label="Xem lịch sử đã phân tích"
+          onClick={() => setCatalogOpen(true)}
+          aria-label="Xem danh mục từ vựng"
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border bg-card px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <History className="size-4" />
-          <span className="hidden sm:inline">Lịch sử</span>
-          {history.entries.length > 0 && <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">{history.entries.length}</span>}
+          <Library className="size-4" />
+          <span className="hidden sm:inline">Danh mục</span>
         </button>
       </header>
 
@@ -126,7 +128,7 @@ export default function Home() {
           </form>
           {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
           {result ? (
-            <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} />
+            <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} canEdit={canEdit(user)} />
           ) : (
             !error && !loading && <p className="text-muted-foreground">Nhập một câu rồi bấm Phân tích để xem từng từ, cách đọc và nghĩa.</p>
           )}
@@ -135,24 +137,9 @@ export default function Home() {
       {view === 'saved' && <SavedView />}
       {view === 'settings' && <Settings />}
 
-      {view === 'history' && (
-        <HistoryView entries={history.entries} onSelect={openEntry} onRemove={history.remove}
-          onOpenSentence={(s) => {
-            setView('analyze');
-            setText(s);
-            run(s);
-          }}
-        />
-      )}
+      {view === 'catalog' && <CatalogView catalog={catalog} onSelect={openEntry} canEdit={canEdit(user)} />}
 
-      <HistorySheet
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        entries={history.entries}
-        onSelect={openEntry}
-        onRemove={history.remove}
-        onClear={history.clear}
-      />
+      <CatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} catalog={catalog} onSelect={openEntry} />
     </AppShell>
   );
 }
@@ -166,20 +153,27 @@ const THEMES: { id: Theme; label: string; icon: typeof Sun }[] = [
 function Settings() {
   const theme = useTheme();
   return (
-    <section className="space-y-3">
-      <h2 className="font-semibold">Giao diện</h2>
-      <div role="radiogroup" aria-label="Giao diện" className="flex flex-wrap gap-2">
-        {THEMES.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            role="radio"
-            aria-checked={theme === id}
-            onClick={() => setTheme(id)}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border bg-card px-4 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground"
-          >
-            <Icon className="size-4" /> {label}
-          </button>
-        ))}
+    <section className="space-y-6">
+      <div className="space-y-3">
+        <h2 className="font-semibold">Tài khoản</h2>
+        <AccountButton className="max-w-xs" />
+      </div>
+      <RolesAdmin />
+      <div className="space-y-3">
+        <h2 className="font-semibold">Giao diện</h2>
+        <div role="radiogroup" aria-label="Giao diện" className="flex flex-wrap gap-2">
+          {THEMES.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              role="radio"
+              aria-checked={theme === id}
+              onClick={() => setTheme(id)}
+              className="inline-flex h-11 items-center gap-2 rounded-xl border bg-card px-4 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground"
+            >
+              <Icon className="size-4" /> {label}
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );

@@ -37,13 +37,7 @@ describe('POST /vocab/parse', () => {
   });
 
   it('GET /vocab/sentences is empty without a DB', async () => {
-    await request(app.getHttpServer()).get('/vocab/sentences').expect(200, []);
-  });
-
-  it('POST /vocab/sentences validates and is a no-op without a DB', async () => {
-    const post = () => request(app.getHttpServer()).post('/vocab/sentences');
-    await post().send({ sentence: 'ゆっくり', translation: 'Chậm' }).expect(200);
-    await post().send({ sentence: 'ゆっくり' }).expect(400);
+    await request(app.getHttpServer()).get('/vocab/sentences').expect(200, { items: [], nextCursor: null });
   });
 
   it('400 on empty / non-Japanese / missing text', async () => {

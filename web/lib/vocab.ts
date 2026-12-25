@@ -26,8 +26,8 @@ const SAMPLE_ITEMS: VocabItem[] = [
   { surface: 'ください', dictionary_form: 'くださる', kanji: '下さる', kana: 'くださる', romaji: 'kudasaru', meaning_vi: 'Xin hãy', part_of_speech: 'Cách nói lịch sự', part_of_speech_color: 'purple', grammar_note: 'Đứng sau dạng て để nhờ vả lịch sự.' },
 ];
 
-// Trailing slashes are stripped: "https://x.app/" + "/vocab" made "//vocab", which Vercel redirects and CORS preflight rejects.
-const API = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+// Same-origin: next.config.ts rewrites /api/* to the backend, so cookies and CORS are not involved.
+const API = '/api';
 
 export const SAMPLE: ParseResult = {
   translation: 'Xin nói chậm thôi ạ!',
@@ -44,27 +44,4 @@ export async function parseSentence(text: string): Promise<ParseResult> {
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(Array.isArray(body?.message) ? body.message[0] : body?.message ?? `Lỗi ${res.status}`);
   return body;
-}
-
-export interface DbSentence {
-  id: number;
-  sentence: string;
-  translation: string;
-  createdAt: string;
-}
-
-/** Sentences stored in the database, newest id first. Empty when the backend has no DB. */
-export async function fetchSentences(): Promise<DbSentence[]> {
-  if (process.env.NEXT_PUBLIC_USE_SAMPLE === '1') return [];
-  const res = await fetch(`${API}/vocab/sentences`);
-  if (!res.ok) throw new Error(`Lỗi ${res.status}`);
-  return res.json();
-}
-
-export async function saveSentence(sentence: string, translation: string) {
-  await fetch(`${API}/vocab/sentences`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sentence, translation }),
-  });
 }

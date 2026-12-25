@@ -16,7 +16,7 @@ Backend (`cd backend`, serves :3001):
 
 Web (`cd web`, serves :3000):
 - `npm run dev`, `npm run build`, `npm run lint` (no test runner)
-- `NEXT_PUBLIC_API_URL` (default `http://localhost:3001`); `NEXT_PUBLIC_USE_SAMPLE=1` renders built-in `SAMPLE` data with no backend/LLM.
+- `API_URL` (default `http://localhost:3001`; the browser calls same-origin `/api/*`, which `next.config.ts` rewrites to it so the session cookie is first-party; `NEXT_PUBLIC_API_URL` is the old name, still honoured); `NEXT_PUBLIC_USE_SAMPLE=1` renders built-in `SAMPLE` data with no backend/LLM.
 
 Env: ONE file for both apps, `.env.production` at the repo root (template: `.env.production.example`). `backend/src/env.ts` and `web/next.config.ts` load it with `process.loadEnvFile`, in dev and prod alike; real env vars win and a missing file is ignored (deploys). The `prisma:*` scripts load it via `node --env-file-if-exists`. `NEXT_PUBLIC_*` are inlined at build time, so rebuild web after editing them. Don't add `.env`/`.env.local` files: Next would load them but the backend would not.
 

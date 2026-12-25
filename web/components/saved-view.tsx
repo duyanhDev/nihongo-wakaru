@@ -2,7 +2,9 @@
 import { useState } from 'react';
 import { BookMarked, Layers, ListChecks, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useUser } from '@/lib/auth';
 import { useSavedWords } from '@/lib/saved-words';
+import { SignInPrompt } from '@/components/sign-in-prompt';
 import { Flashcards, Quiz } from '@/components/study';
 
 const TABS = [
@@ -12,11 +14,15 @@ const TABS = [
 ] as const;
 
 export function SavedView() {
+  const { user, loading } = useUser();
   const { words, remove } = useSavedWords();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('list');
   const [round, setRound] = useState(0); // bumping the key remounts a study session with a fresh shuffle
   const restart = () => setRound((r) => r + 1);
   const minWords = tab === 'quiz' ? 2 : 1;
+
+  if (loading) return null;
+  if (!user) return <SignInPrompt what="từ vựng đã lưu" />;
 
   return (
     <div className="space-y-6">

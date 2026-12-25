@@ -22,9 +22,11 @@ interface Props {
   result: ParseResult;
   onTranslation: (t: string) => void;
   onWord: (index: number, w: VocabItem) => void;
+  /** Editors and admins only: the words and translation are shared by everyone. */
+  canEdit: boolean;
 }
 
-export function VocabDiagram({ result, onTranslation, onWord }: Props) {
+export function VocabDiagram({ result, onTranslation, onWord, canEdit }: Props) {
   const { items, translation } = result;
   const sentence = items.map((i) => i.surface).join('');
   // Conjugated words carry the grammar the learner needs; fall back to every note if none conjugate.
@@ -46,7 +48,8 @@ export function VocabDiagram({ result, onTranslation, onWord }: Props) {
                   key={w.surface_romaji}
                   defaultValue={w.surface_romaji ?? ''}
                   aria-label={`Romaji của ${w.surface}`}
-                  title="Bấm để sửa romaji"
+                  readOnly={!canEdit}
+                  title={canEdit ? 'Bấm để sửa romaji' : undefined}
                   size={1}
                   style={{ width: `${Math.max(3, (w.surface_romaji ?? '').length + 1)}ch` }}
                   onInput={(e) => (e.currentTarget.style.width = `${Math.max(3, e.currentTarget.value.length + 1)}ch`)}
@@ -55,7 +58,7 @@ export function VocabDiagram({ result, onTranslation, onWord }: Props) {
                     if (v !== (w.surface_romaji ?? '')) onWord(i, { ...w, surface_romaji: v });
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                  className="mt-1 max-w-full rounded-md border border-transparent bg-transparent text-[clamp(1.5rem,4vw,2.6rem)] leading-tight font-medium text-muted-foreground italic outline-none hover:border-dashed hover:border-border focus-visible:border-ring focus-visible:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="mt-1 max-w-full rounded-md border border-transparent bg-transparent text-[clamp(1.5rem,4vw,2.6rem)] leading-tight font-medium text-muted-foreground italic outline-none hover:border-dashed hover:border-border read-only:pointer-events-none focus-visible:border-ring focus-visible:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 />
               </div>
             ))}
@@ -67,7 +70,7 @@ export function VocabDiagram({ result, onTranslation, onWord }: Props) {
             <Volume2 className="size-4" /> Nghe câu
           </button>
         </div>
-        <Translation value={translation} onSave={onTranslation} />
+        <Translation value={translation} onSave={onTranslation} canEdit={canEdit} />
       </section>
 
       <ol className="grid items-stretch gap-x-3 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -78,7 +81,7 @@ export function VocabDiagram({ result, onTranslation, onWord }: Props) {
               {w.surface_romaji && <span className="text-xs italic">{w.surface_romaji}</span>}
             </span>
             <ArrowDown className="size-5 text-muted-foreground" aria-hidden />
-            <WordCard word={w} onSave={(next) => onWord(i, next)} />
+            <WordCard word={w} onSave={(next) => onWord(i, next)} canEdit={canEdit} />
           </li>
         ))}
       </ol>
@@ -115,8 +118,8 @@ export function VocabDiagram({ result, onTranslation, onWord }: Props) {
   );
 }
 
-function WordCard({ word: w, onSave }: { word: VocabItem; onSave: (w: VocabItem) => void }) {
-  const { isSaved, toggle } = useSavedWords();
+function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: VocabItem) => void; canEdit: boolean }) {
+  const { isSaved, toggle, canSave } = useSavedWords();
   const [editing, setEditing] = useState(false);
   const saved = isSaved(w);
   return (
@@ -126,8 +129,10 @@ function WordCard({ word: w, onSave }: { word: VocabItem; onSave: (w: VocabItem)
           <Volume2 className="size-4" />
         </button>
         <button
-          className={cn(iconBtn, saved && 'pos-ink')}
-          aria-label={saved ? 'Bỏ lưu từ' : 'Lưu từ'}
+          className={cn(iconBtn, saved && 'pos-ink', !canSave && 'opacity-50')}
+          aria-label={!canSave ? 'Đăng nhập để lưu từ' : saved ? 'Bỏ lưu từ' : 'Lưu từ'}
+          title={canSave ? undefined : 'Đăng nhập để lưu từ'}
+          disabled={!canSave}
           aria-pressed={saved}
           onClick={() => toggle(w)}
         >
@@ -156,12 +161,14 @@ function WordCard({ word: w, onSave }: { word: VocabItem; onSave: (w: VocabItem)
           <>
             <div className="flex items-start justify-between gap-2">
               <div className="text-lg font-semibold">{w.meaning_vi}</div>
-                    <button
-                      onClick={() => setEditing(true)}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                    >
-                      <Pencil className="size-3" /> Sửa
-                    </button>
+                    {canEdit && (
+                      <button
+                        onClick={() => setEditing(true)}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                      >
+                        <Pencil className="size-3" /> Sửa
+                      </button>
+                    )}
     
             </div>
             {w.grammar_note && <p className="text-sm leading-snug text-muted-foreground">{w.grammar_note}</p>}
@@ -182,7 +189,7 @@ function WordCard({ word: w, onSave }: { word: VocabItem; onSave: (w: VocabItem)
                   {w.example_vi && <p className="text-sm text-muted-foreground">{w.example_vi}</p>}
                 </>
               ) : (
-                <p className="text-sm text-muted-foreground">Chưa có ví dụ. Bấm Sửa ở trên để thêm.</p>
+                <p className="text-sm text-muted-foreground">Chưa có ví dụ.{canEdit && ' Bấm Sửa ở trên để thêm.'}</p>
               )}
             </div>
           </>
@@ -225,7 +232,7 @@ function WordEditor({ word, onSave, onCancel }: { word: VocabItem; onSave: (w: V
 }
 
 /** Whole-sentence meaning, click to edit; Enter or leaving the field saves, Esc cancels. */
-function Translation({ value, onSave }: { value: string; onSave: (t: string) => void }) {
+function Translation({ value, onSave, canEdit }: { value: string; onSave: (t: string) => void; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const done = (save: boolean) => {
@@ -251,16 +258,18 @@ function Translation({ value, onSave }: { value: string; onSave: (t: string) => 
   return (
     <p className="mt-3 flex items-start gap-2 border-l-2 border-primary/40 pl-3 text-lg">
       <span className={cn('flex-1', !value && 'text-muted-foreground')}>{value || 'Chưa có nghĩa của câu.'}</span>
-      <button
-        onClick={() => {
-          setDraft(value);
-          setEditing(true);
-        }}
-        aria-label="Sửa nghĩa của câu"
-        className="rounded-md p-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <Pencil className="size-4" />
-      </button>
+      {canEdit && (
+        <button
+          onClick={() => {
+            setDraft(value);
+            setEditing(true);
+          }}
+          aria-label="Sửa nghĩa của câu"
+          className="rounded-md p-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <Pencil className="size-4" />
+        </button>
+      )}
     </p>
   );
 }

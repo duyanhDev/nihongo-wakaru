@@ -2,6 +2,7 @@ import "reflect-metadata";
 import "./env"; // must stay first: loads ../.env.production before anything reads process.env
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
@@ -10,6 +11,7 @@ async function bootstrap() {
   const origin = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
     .trim()
     .replace(/\/+$/, "");
+  app.use(cookieParser());
   app.enableCors({ origin });
   app.useGlobalPipes(new ValidationPipe());
   await app.listen(process.env.PORT || 3001);
