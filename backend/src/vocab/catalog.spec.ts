@@ -218,4 +218,42 @@ describe('shared catalog', () => {
       });
     });
   });
+  describe('editing and removing one card of a sentence', () => {
+    const word = (surface: string) => ({ ...stored('x'), surface, dictionary_form: surface });
+    const row = { id: 5, sentence: 'ああいい', translation: 't', result: { translation: 't', items: [word('ああ'), word('いい')] } };
+    const edit = (item: any, index = 1) => api().patch('/vocab/sentences/item').set('Cookie', cookie(2)).send({ sentence: 'ああいい', index, item });
+    const remove = (index: number, surface: string, id = 2) =>
+      api().delete('/vocab/sentences/item').query({ sentence: 'ああいい', index, surface }).set('Cookie', cookie(id));
+
+    it('edit saves the word for everyone and keeps it at that place in the sentence', async () => {
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      await edit({ ...word('いい'), meaning_vi: 'Tốt', kana: 'いい' }).expect(200);
+      expect(prisma.word.upsert).toHaveBeenCalled();
+      const { result } = prisma.sentence.update.mock.calls[0][0].data;
+      expect(result.items.map((w: any) => w.meaning_vi)).toEqual(['x', 'Tốt']);
+    });
+
+    it('edit refuses when the card at that place is a different word', async () => {
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      await edit(word('いい'), 0).expect(409);
+    });
+
+    it('remove drops the card and the stored sentence text follows', async () => {
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      await remove(0, 'ああ').expect(200);
+      const { data } = prisma.sentence.update.mock.calls[0][0];
+      expect(data.sentence).toBe('いい');
+      expect(data.result.items).toHaveLength(1);
+    });
+
+    it('remove: last card is refused, stale card is 409, same text elsewhere is 409, plain user is 403', async () => {
+      prisma.sentence.findUnique.mockResolvedValue({ ...row, result: { translation: 't', items: [word('ああ')] } });
+      await remove(0, 'ああ').expect(400);
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      await remove(0, 'いい').expect(409);
+      prisma.sentence.update.mockRejectedValueOnce(Object.assign(new Error(), { code: 'P2002' }));
+      await remove(0, 'ああ').expect(409);
+      await remove(0, 'ああ', 1).expect(403);
+    });
+  });
 });

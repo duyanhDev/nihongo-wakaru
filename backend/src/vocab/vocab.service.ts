@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { JapaneseTokenizerService } from './japanese-tokenizer.service';
@@ -100,6 +100,37 @@ export class VocabService {
   /** Editor changes a word for everyone: every sentence shows it from now on. */
   async editWord(w: VocabItem) {
     await this.prisma.word.upsert({ where: wordWhere(w), create: { ...wordCols(w), data: json(w) }, update: { ...wordCols(w), data: json(w) } });
+  }
+
+  /** The card at `index` must still be the word the editor saw, or the sentence changed under them. */
+  private slot(row: { result: unknown } | null, index: number, surface: string) {
+    const result = row?.result as unknown as ParseResult | undefined;
+    if (!result) throw new NotFoundException('Không tìm thấy câu này trong danh mục.');
+    if (result.items[index]?.surface !== surface) throw new ConflictException('Câu đã thay đổi, hãy tải lại rồi thử lại.');
+    return result;
+  }
+
+  /** Editor changes one card: the word changes for everyone, and the sentence keeps this version at that place. */
+  async editItem(sentence: string, index: number, item: VocabItem) {
+    await this.editWord(item);
+    const row = await this.prisma.sentence.findUnique({ where: { sentence } });
+    if (!row?.result) return; // not in the catalog (yet): the word edit above is all there is to save
+    const result = this.slot(row, index, item.surface);
+    await this.prisma.sentence.update({ where: { id: row.id }, data: { result: json({ ...result, items: result.items.map((w, i) => (i === index ? item : w)) }) } });
+  }
+
+  /** Editor removes one card from a sentence. The sentence text is its words joined, so the stored text changes too. */
+  async removeItem(sentence: string, index: number, surface: string) {
+    const row = await this.prisma.sentence.findUnique({ where: { sentence } });
+    const result = this.slot(row, index, surface);
+    if (result.items.length < 2) throw new BadRequestException('Câu chỉ còn một từ, hãy xoá cả câu khỏi danh mục.');
+    const items = result.items.filter((_, i) => i !== index);
+    try {
+      await this.prisma.sentence.update({ where: { id: row!.id }, data: { sentence: items.map((w) => w.surface).join(''), result: json({ ...result, items }) } });
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new ConflictException('Đã có một câu giống hệt sau khi xoá từ này.');
+      throw e;
+    }
   }
 
   editTranslation(sentence: string, translation: string) {

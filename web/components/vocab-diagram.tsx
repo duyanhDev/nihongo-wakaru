@@ -1,6 +1,8 @@
 'use client';
 import { useState, type CSSProperties } from 'react';
-import { ArrowDown, BookOpen, Bookmark, Pencil, Volume2 } from 'lucide-react';
+import { ArrowDown, BookOpen, Bookmark, Pencil, Trash2, Volume2 } from 'lucide-react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { WordEditDialog } from '@/components/word-edit-dialog';
 import { cn } from '@/lib/utils';
 import { speak } from '@/lib/speak';
 import { useSavedWords } from '@/lib/saved-words';
@@ -15,6 +17,8 @@ export const POS_LABEL = {
   gray: 'Trợ từ',
 } as const;
 
+const textBtn = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
+
 const iconBtn =
   'inline-flex size-9 items-center justify-center rounded-lg border bg-card text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
 
@@ -22,11 +26,12 @@ interface Props {
   result: ParseResult;
   onTranslation: (t: string) => void;
   onWord: (index: number, w: VocabItem) => void;
+  onRemoveWord: (index: number) => void;
   /** Editors and admins only: the words and translation are shared by everyone. */
   canEdit: boolean;
 }
 
-export function VocabDiagram({ result, onTranslation, onWord, canEdit }: Props) {
+export function VocabDiagram({ result, onTranslation, onWord, onRemoveWord, canEdit }: Props) {
   const { items, translation } = result;
   const sentence = items.map((i) => i.surface).join('');
   // Conjugated words carry the grammar the learner needs; fall back to every note if none conjugate.
@@ -82,7 +87,7 @@ export function VocabDiagram({ result, onTranslation, onWord, canEdit }: Props) 
               {w.surface_romaji && <span className="text-xs italic">{w.surface_romaji}</span>}
             </span>
             <ArrowDown className="size-5 text-muted-foreground" aria-hidden />
-            <WordCard word={w} onSave={(next) => onWord(i, next)} canEdit={canEdit} />
+            <WordCard word={w} onSave={(next) => onWord(i, next)} onRemove={items.length > 1 ? () => onRemoveWord(i) : undefined} canEdit={canEdit} />
           </li>
         ))}
       </ol>
@@ -119,9 +124,10 @@ export function VocabDiagram({ result, onTranslation, onWord, canEdit }: Props) 
   );
 }
 
-function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: VocabItem) => void; canEdit: boolean }) {
+function WordCard({ word: w, onSave, onRemove, canEdit }: { word: VocabItem; onSave: (w: VocabItem) => void; onRemove?: () => void; canEdit: boolean }) {
   const { isSaved, toggle, canSave } = useSavedWords();
   const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const saved = isSaved(w);
   return (
     <article className="pos-tint @container relative flex w-full min-w-0 flex-1 flex-col gap-3 rounded-2xl border p-3 @[16rem]:p-4">
@@ -149,28 +155,22 @@ function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: V
       </div>
       <span className="pos-solid w-fit rounded-full px-3 py-0.5 text-xs font-semibold">{w.part_of_speech}</span>
       <div className="space-y-2 border-t pt-3" style={{ borderColor: 'color-mix(in oklab, var(--c) 25%, transparent)' } as CSSProperties}>
-        {editing ? (
-          <WordEditor
-            word={w}
-            onCancel={() => setEditing(false)}
-            onSave={(next) => {
-              onSave(next);
-              setEditing(false);
-            }}
-          />
-        ) : (
+        {/* cards are edited in a dialog: the card is too narrow for all the fields */}
           <>
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-x-2">
               <div className="text-base font-semibold @[16rem]:text-lg">{w.meaning_vi}</div>
-                    {canEdit && (
-                      <button
-                        onClick={() => setEditing(true)}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                      >
-                        <Pencil className="size-3" /> Sửa
-                      </button>
-                    )}
-    
+              {canEdit && (
+                <div className="flex shrink-0 gap-0.5">
+                  <button onClick={() => setEditing(true)} className={textBtn}>
+                    <Pencil className="size-3" /> Sửa
+                  </button>
+                  {onRemove && (
+                    <button onClick={() => setRemoving(true)} className={cn(textBtn, 'hover:text-destructive')}>
+                      <Trash2 className="size-3" /> Xoá
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             {w.grammar_note && <p className="text-sm leading-snug text-muted-foreground">{w.grammar_note}</p>}
             {w.dictionary_form !== w.surface && (
@@ -194,43 +194,31 @@ function WordCard({ word: w, onSave, canEdit }: { word: VocabItem; onSave: (w: V
               )}
             </div>
           </>
-        )}
       </div>
+      {editing && (
+        <WordEditDialog
+          word={w}
+          colors={POS_LABEL}
+          onClose={() => setEditing(false)}
+          onSave={(next) => {
+            onSave(next);
+            setEditing(false);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={removing}
+        onOpenChange={setRemoving}
+        title="Xoá từ khỏi câu?"
+        description={`Từ ${w.surface} sẽ bị xoá khỏi câu này, cả câu trong danh mục cũng đổi theo. Từ vẫn còn trong các câu khác.`}
+        confirmLabel="Xoá từ"
+        onConfirm={() => onRemove?.()}
+      />
     </article>
   );
 }
 
 const field = 'h-9 w-full rounded-lg border bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
-
-function WordEditor({ word, onSave, onCancel }: { word: VocabItem; onSave: (w: VocabItem) => void; onCancel: () => void }) {
-  const [meaning, setMeaning] = useState(word.meaning_vi);
-  const [note, setNote] = useState(word.grammar_note);
-  const [example, setExample] = useState(word.example ?? '');
-  const [exampleVi, setExampleVi] = useState(word.example_vi ?? '');
-  const id = `${word.surface}-${word.dictionary_form}`;
-  return (
-    <form
-      className="space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave({ ...word, meaning_vi: meaning.trim(), grammar_note: note.trim(), example: example.trim(), example_vi: exampleVi.trim() });
-      }}
-    >
-      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`m-${id}`}>Nghĩa</label>
-      <input id={`m-${id}`} className={field} value={meaning} onChange={(e) => setMeaning(e.target.value)} />
-      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`n-${id}`}>Giải thích (dạng chia, ngữ pháp)</label>
-      <textarea id={`n-${id}`} rows={3} className={cn(field, 'h-auto py-1.5')} value={note} onChange={(e) => setNote(e.target.value)} />
-      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`e-${id}`}>Câu ví dụ (tiếng Nhật)</label>
-      <input id={`e-${id}`} lang="ja" className={cn(field, 'font-jp')} value={example} onChange={(e) => setExample(e.target.value)} placeholder="例: 友達と話す。" />
-      <label className="block text-xs font-medium text-muted-foreground" htmlFor={`v-${id}`}>Nghĩa của câu ví dụ</label>
-      <input id={`v-${id}`} className={field} value={exampleVi} onChange={(e) => setExampleVi(e.target.value)} />
-      <div className="flex gap-2 pt-1">
-        <button type="submit" className="h-9 flex-1 rounded-lg bg-primary text-sm font-medium text-primary-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">Lưu</button>
-        <button type="button" onClick={onCancel} className="h-9 flex-1 rounded-lg border bg-card text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">Huỷ</button>
-      </div>
-    </form>
-  );
-}
 
 /** Whole-sentence meaning, click to edit; Enter or leaving the field saves, Esc cancels. */
 function Translation({ value, onSave, canEdit }: { value: string; onSave: (t: string) => void; canEdit: boolean }) {

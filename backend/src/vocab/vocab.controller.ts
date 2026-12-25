@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseFloatPipe, ParseIn
 import { IsString, MaxLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
-import { AddSentenceDto, EditTranslationDto, MoveDto, TranslationDto, VocabItemDto } from './vocab.dto';
+import { AddSentenceDto, EditItemDto, EditTranslationDto, MoveDto, RemoveItemDto, TranslationDto, VocabItemDto } from './vocab.dto';
 import { VocabService } from './vocab.service';
 
 class ParseDto {
@@ -27,6 +27,21 @@ export class VocabController {
   @Roles('editor', 'admin')
   add(@Body() dto: AddSentenceDto) {
     return this.vocab.add(dto.text);
+  }
+
+  // The two item routes come before `sentences/:id`, or "item" would be read as an id.
+  @Patch('sentences/item')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('editor', 'admin')
+  editItem(@Body() dto: EditItemDto) {
+    return this.vocab.editItem(dto.sentence, dto.index, dto.item);
+  }
+
+  @Delete('sentences/item')
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('editor', 'admin')
+  removeItem(@Query() q: RemoveItemDto) {
+    return this.vocab.removeItem(q.sentence, Number(q.index), q.surface);
   }
 
   @Patch('sentences/:id')

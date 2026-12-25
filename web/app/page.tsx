@@ -86,9 +86,24 @@ export default function Home() {
     const before = result;
     setResult({ ...result, items: result.items.map((x, j) => (j === i ? w : x)) });
     try {
-      await api('PUT', '/api/vocab/words', w);
+      await api('PATCH', '/api/vocab/sentences/item', { sentence: result.items.map((x) => x.surface).join(''), index: i, item: w });
       mutate(WORDS_KEY); // saved lists show the edited version
       toast.success('Đã lưu chỉnh sửa.');
+    } catch (err) {
+      setResult(before);
+      toast.error((err as Error).message);
+    }
+  }
+
+  async function removeWord(i: number) {
+    if (!result) return;
+    const before = result;
+    const q = new URLSearchParams({ sentence: before.items.map((x) => x.surface).join(''), index: String(i), surface: before.items[i].surface });
+    setResult({ ...before, items: before.items.filter((_, j) => j !== i) });
+    try {
+      await api('DELETE', `/api/vocab/sentences/item?${q}`);
+      catalog.refresh(); // the sentence's text changed
+      toast.success('Đã xoá từ khỏi câu.');
     } catch (err) {
       setResult(before);
       toast.error((err as Error).message);
@@ -128,7 +143,7 @@ export default function Home() {
           </form>
           {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
           {result ? (
-            <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} canEdit={canEdit(user)} />
+            <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} onRemoveWord={removeWord} canEdit={canEdit(user)} />
           ) : (
             !error && !loading && <p className="text-muted-foreground">Nhập một câu rồi bấm Phân tích để xem từng từ, cách đọc và nghĩa.</p>
           )}

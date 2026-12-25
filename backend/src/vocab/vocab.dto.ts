@@ -1,4 +1,5 @@
-import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { POS_COLORS, PosColor } from './types';
 
 export class VocabItemDto {
@@ -14,6 +15,19 @@ export class VocabItemDto {
   @IsOptional() @IsString() @MaxLength(1000) grammar_note: string;
   @IsOptional() @IsString() @MaxLength(300) example: string;
   @IsOptional() @IsString() @MaxLength(500) example_vi: string;
+}
+
+/** One card of a sentence: `sentence` is the words joined, `index` the card's place in it. */
+export class EditItemDto {
+  @IsString() @IsNotEmpty() @MaxLength(300) sentence: string;
+  @IsInt() @Min(0) index: number;
+  @ValidateNested() @Type(() => VocabItemDto) item: VocabItemDto;
+}
+
+export class RemoveItemDto {
+  @IsString() @IsNotEmpty() @MaxLength(300) sentence: string;
+  @IsNumberString() index: string;
+  @IsString() @IsNotEmpty() @MaxLength(100) surface: string;
 }
 
 export class TranslationDto {
