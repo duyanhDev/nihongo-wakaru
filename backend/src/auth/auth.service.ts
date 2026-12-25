@@ -1,7 +1,11 @@
-import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { OAuth2Client } from 'google-auth-library';
-import { PrismaService } from '../prisma/prisma.service';
+import {
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { OAuth2Client } from "google-auth-library";
+import { PrismaService } from "../prisma/prisma.service";
 
 export const SESSION_DAYS = 30;
 
@@ -15,7 +19,10 @@ export class AuthService {
 
   private secret() {
     const s = process.env.JWT_SECRET;
-    if (!s) throw new ServiceUnavailableException('Máy chủ chưa cấu hình JWT_SECRET.');
+    if (!s)
+      throw new ServiceUnavailableException(
+        "Máy chủ chưa cấu hình JWT_SECRET.",
+      );
     return s;
   }
 
@@ -23,25 +30,43 @@ export class AuthService {
   async login(credential: string) {
     const audience = process.env.GOOGLE_CLIENT_ID;
     if (!audience || !process.env.DATABASE_URL) {
-      throw new ServiceUnavailableException('Máy chủ chưa cấu hình đăng nhập Google hoặc cơ sở dữ liệu.');
+      throw new ServiceUnavailableException(
+        "Máy chủ chưa cấu hình đăng nhập Google hoặc cơ sở dữ liệu.",
+      );
     }
     const secret = this.secret();
     let p;
     try {
-      p = (await this.google.verifyIdToken({ idToken: credential, audience })).getPayload();
+      p = (
+        await this.google.verifyIdToken({ idToken: credential, audience })
+      ).getPayload();
     } catch {
-      throw new UnauthorizedException('Thông tin đăng nhập Google không hợp lệ.');
+      throw new UnauthorizedException(
+        "Thông tin đăng nhập Google không hợp lệ.",
+      );
     }
-    if (!p?.sub || !p.email || !p.email_verified) throw new UnauthorizedException('Email Google chưa được xác minh.');
-    const profile = { email: p.email, name: p.name ?? null, picture: p.picture ?? null };
+    if (!p?.sub || !p.email || !p.email_verified)
+      throw new UnauthorizedException("Email Google chưa được xác minh.");
+    const profile = {
+      email: p.email,
+      name: p.name ?? null,
+      picture: p.picture ?? null,
+    };
     // ADMIN_EMAILS bootstraps the first admins. It only ever promotes: demoting is done on the admin screen.
-    const admin = (process.env.ADMIN_EMAILS ?? '').split(',').some((e) => e.trim() && e.trim().toLowerCase() === p.email!.toLowerCase());
-    const user = await this.prisma.user.upsert({
+    const admin = (process.env.ADMIN_EMAILS ?? "")
+      .split(",")
+      .some(
+        (e) => e.trim() && e.trim().toLowerCase() === p.email!.toLowerCase(),
+      );
+    const user = await (this.prisma as any).user.upsert({
       where: { googleId: p.sub },
-      create: { googleId: p.sub, ...profile, role: admin ? 'admin' : 'user' },
-      update: admin ? { ...profile, role: 'admin' } : profile,
+      create: { googleId: p.sub, ...profile, role: admin ? "admin" : "user" },
+      update: admin ? { ...profile, role: "admin" } : profile,
     });
-    const token = await this.jwt.signAsync({ sub: user.id }, { secret, expiresIn: `${SESSION_DAYS}d` });
+    const token = await this.jwt.signAsync(
+      { sub: user.id },
+      { secret, expiresIn: `${SESSION_DAYS}d` },
+    );
     return { user, token };
   }
 
@@ -49,8 +74,10 @@ export class AuthService {
   async verify(token?: string): Promise<number | null> {
     if (!token) return null;
     try {
-      const { sub } = await this.jwt.verifyAsync<{ sub: number }>(token, { secret: this.secret() });
-      return typeof sub === 'number' ? sub : null;
+      const { sub } = await this.jwt.verifyAsync<{ sub: number }>(token, {
+        secret: this.secret(),
+      });
+      return typeof sub === "number" ? sub : null;
     } catch {
       return null;
     }

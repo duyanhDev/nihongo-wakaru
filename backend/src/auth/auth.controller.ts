@@ -31,7 +31,7 @@ export class AuthController {
   @Get('me')
   @UseGuards(AuthGuard)
   async me(@Req() req: any) {
-    const u = await this.prisma.user.findUnique({ where: { id: req.userId } });
+    const u = await (this.prisma as any).user.findUnique({ where: { id: req.userId } });
     if (!u) throw new UnauthorizedException('Tài khoản không còn tồn tại.');
     return { id: u.id, email: u.email, name: u.name, picture: u.picture, role: u.role };
   }
