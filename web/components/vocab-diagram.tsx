@@ -52,7 +52,30 @@ export function VocabDiagram({ result, onTranslation, onWord, onRemoveWord, onAd
           <div className="flex flex-wrap gap-x-3 gap-y-2">
             {items.map((w, i) => (
               <div key={i} data-pos={w.part_of_speech_color} className="flex flex-col">
-                <span lang="ja" className="font-jp text-[clamp(1.9rem,5vw,3.2rem)] leading-tight font-bold">{w.surface}</span>
+                {canEdit ? (
+                  /* Editors retype the word right here. Example: "ゆっくり" -> "ゆっくりと": the card, the stored sentence and the line above all follow. */
+                  <input
+                    key={w.surface}
+                    defaultValue={w.surface}
+                    lang="ja"
+                    aria-label={`Từ trong câu: ${w.surface}`}
+                    title="Bấm để sửa từ"
+                    size={1}
+                    style={{ width: `${Math.max(1, [...w.surface].length) + 0.4}em` }}
+                    onInput={(e) => (e.currentTarget.style.width = `${Math.max(1, [...e.currentTarget.value].length) + 0.4}em`)}
+                    onBlur={(e) => {
+                      const v = e.currentTarget.value.trim();
+                      if (!v) return void (e.currentTarget.value = w.surface); // a word cannot be blank: use "Xoá" on its card
+                      if (v === w.surface) return;
+                      // The dictionary form follows when it was just the written form ("ゆっくり"); conjugated words keep theirs ("はなして" -> 話す).
+                      onWord(i, { ...w, surface: v, dictionary_form: w.dictionary_form === w.surface ? v : w.dictionary_form });
+                    }}
+                    onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    className="font-jp max-w-full rounded-md border border-transparent bg-transparent p-0 text-[clamp(1.9rem,5vw,3.2rem)] leading-tight font-bold outline-none hover:border-dashed hover:border-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                ) : (
+                  <span lang="ja" className="font-jp text-[clamp(1.9rem,5vw,3.2rem)] leading-tight font-bold">{w.surface}</span>
+                )}
                 <span className="mt-1.5 h-1.5 rounded-full bg-(--c)" aria-hidden />
                 <input
                   key={w.surface_romaji}

@@ -49,8 +49,9 @@ export class VocabController {
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
   async editItem(@Req() req: any, @Body() dto: EditItemDto) {
-    await this.vocab.editItem(dto.sentence, dto.index, dto.item);
-    this.audit.log(req, 'item_edit', { target: dto.sentence, detail: { word: dto.item.surface } });
+    const saved = await this.vocab.editItem(dto.sentence, dto.index, dto.item, dto.from);
+    this.audit.log(req, 'item_edit', { target: dto.sentence, detail: { word: dto.item.surface, ...(dto.from && dto.from !== dto.item.surface && { from: dto.from }) } });
+    return saved;
   }
 
   @Delete('sentences/item')

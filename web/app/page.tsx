@@ -91,9 +91,13 @@ export default function Home() {
   async function editWord(i: number, w: VocabItem) {
     if (!result) return;
     const before = result;
+    const from = before.items[i].surface; // differs from w.surface when the word itself was retyped
     setResult({ ...result, items: result.items.map((x, j) => (j === i ? w : x)) });
     try {
-      await api('PATCH', '/api/vocab/sentences/item', { sentence: result.items.map((x) => x.surface).join(''), index: i, item: w });
+      const saved = await api<{ item: VocabItem }>('PATCH', '/api/vocab/sentences/item', { sentence: before.items.map((x) => x.surface).join(''), index: i, item: w, from });
+      // Retyped into a word that already exists: the server keeps that word's data, so show it.
+      setResult((r) => r && { ...r, items: r.items.map((x, j) => (j === i ? saved.item : x)) });
+      if (from !== w.surface) catalog.refresh(); // the sentence's text changed
       mutate(WORDS_KEY); // saved lists show the edited version
       toast.success('Đã lưu chỉnh sửa.');
     } catch (err) {

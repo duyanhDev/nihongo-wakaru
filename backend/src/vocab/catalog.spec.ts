@@ -29,7 +29,7 @@ describe('shared catalog', () => {
   const prisma: any = {
     sentence: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), deleteMany: jest.fn(), aggregate: jest.fn() },
     $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
-    word: { findMany: jest.fn(), upsert: jest.fn(), update: jest.fn() },
+    word: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn(async ({ where }: any) => (roles[where.id] ? { role: roles[where.id] } : null)) },
   };
 
@@ -231,6 +231,31 @@ describe('shared catalog', () => {
       expect(prisma.word.upsert).toHaveBeenCalled();
       const { result } = prisma.sentence.update.mock.calls[0][0].data;
       expect(result.items.map((w: any) => w.meaning_vi)).toEqual(['x', 'Tốt']);
+    });
+
+    it('retyping a word in the sentence renames the card and the stored sentence text follows', async () => {
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      prisma.word.findUnique.mockResolvedValue(null);
+      const res = await api().patch('/vocab/sentences/item').set('Cookie', cookie(2)).send({ sentence: 'ああいい', index: 1, item: word('いいね'), from: 'いい' }).expect(200);
+      expect(res.body.item.surface).toBe('いいね');
+      const { data } = prisma.sentence.update.mock.calls[0][0];
+      expect(data.sentence).toBe('ああいいね');
+      expect(data.result.items.map((w: any) => w.surface)).toEqual(['ああ', 'いいね']);
+    });
+
+    it('retyping into a word that already exists adopts it and does not overwrite it', async () => {
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      prisma.word.findUnique.mockResolvedValue({ surface: 'ううう', dictionaryForm: 'ううう', data: { ...word('ううう'), meaning_vi: 'Có sẵn' } });
+      const res = await api().patch('/vocab/sentences/item').set('Cookie', cookie(2)).send({ sentence: 'ああいい', index: 1, item: { ...word('ううう'), meaning_vi: 'Mới' }, from: 'いい' }).expect(200);
+      expect(res.body.item.meaning_vi).toBe('Có sẵn');
+      expect(prisma.word.upsert).not.toHaveBeenCalled();
+    });
+
+    it('rename that would equal another sentence is 409', async () => {
+      prisma.sentence.findUnique.mockResolvedValue(row);
+      prisma.word.findUnique.mockResolvedValue(null);
+      prisma.sentence.update.mockRejectedValueOnce(Object.assign(new Error(), { code: 'P2002' }));
+      await api().patch('/vocab/sentences/item').set('Cookie', cookie(2)).send({ sentence: 'ああいい', index: 1, item: word('ええ'), from: 'いい' }).expect(409);
     });
 
     it('edit refuses when the card at that place is a different word', async () => {

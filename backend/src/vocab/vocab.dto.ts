@@ -22,6 +22,8 @@ export class EditItemDto {
   @IsString() @IsNotEmpty() @MaxLength(300) sentence: string;
   @IsInt() @Min(0) index: number;
   @ValidateNested() @Type(() => VocabItemDto) item: VocabItemDto;
+  /** Edit only: the card's `surface` as the editor saw it. Different from `item.surface` = the word was retyped in the sentence. */
+  @IsOptional() @IsString() @MaxLength(100) from?: string;
 }
 
 export class RemoveItemDto {

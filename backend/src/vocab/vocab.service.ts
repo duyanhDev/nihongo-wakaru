@@ -110,13 +110,38 @@ export class VocabService {
     return result;
   }
 
-  /** Editor changes one card: the word changes for everyone, and the sentence keeps this version at that place. */
-  async editItem(sentence: string, index: number, item: VocabItem) {
-    await this.editWord(item);
+  /**
+   * Editor changes one card: the word changes for everyone, and the sentence keeps this version at that place.
+   * `from` is the card's surface before the edit. If it differs from `item.surface` the word was retyped in the sentence:
+   * "ゆっくり" -> "ゆっくりと" makes the stored sentence text follow ("ゆっくりはなして…" -> "ゆっくりとはなして…").
+   * Retyping into a word that already exists makes the card that word (its data is kept, never overwritten by this card's).
+   * Returns the card as stored, so the page shows what the server holds.
+   */
+  async editItem(sentence: string, index: number, item: VocabItem, from = item.surface) {
+    const renamed = from !== item.surface;
     const row = await this.prisma.sentence.findUnique({ where: { sentence } });
-    if (!row?.result) return; // not in the catalog (yet): the word edit above is all there is to save
-    const result = this.slot(row, index, item.surface);
-    await this.prisma.sentence.update({ where: { id: row.id }, data: { result: json({ ...result, items: result.items.map((w, i) => (i === index ? item : w)) }) } });
+    if (renamed && !row?.result) throw new NotFoundException('Không tìm thấy câu này trong danh mục.');
+    let saved = item;
+    if (renamed) {
+      const existing = await this.prisma.word.findUnique({ where: wordWhere(item) });
+      if (existing?.data) saved = wordItem(existing);
+      else await ensureWord(this.prisma, item);
+    } else {
+      await this.editWord(item);
+    }
+    if (!row?.result) return { item: saved }; // not in the catalog (yet): the word edit above is all there is to save
+    const result = this.slot(row, index, from);
+    const items = result.items.map((w, i) => (i === index ? saved : w));
+    try {
+      await this.prisma.sentence.update({
+        where: { id: row.id },
+        data: { ...(renamed && { sentence: items.map((w) => w.surface).join('') }), result: json({ ...result, items }) },
+      });
+    } catch (e: any) {
+      if (e?.code === 'P2002') throw new ConflictException('Đã có một câu giống hệt sau khi đổi từ này.');
+      throw e;
+    }
+    return { item: saved };
   }
 
   /**
