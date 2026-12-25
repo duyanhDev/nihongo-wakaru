@@ -96,6 +96,8 @@ export function SignInDialog({ compact }: { compact?: boolean }) {
             {mode === 'login' && <p className="text-xs text-muted-foreground">Quên mật khẩu? Nhờ quản trị viên cấp lại mật khẩu mới.</p>}
           </form>
 
+          <p className="mt-4 text-xs text-muted-foreground">Để bảo mật, hệ thống ghi nhật ký thao tác (giờ, địa chỉ IP, trình duyệt) trong 30 ngày.</p>
+
           {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
             <div className="mt-5 flex flex-col items-center gap-3 border-t pt-5">
               <span className="text-xs text-muted-foreground">Hoặc dùng tài khoản Google</span>

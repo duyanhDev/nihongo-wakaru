@@ -42,8 +42,26 @@ model User {
   picture   String?
   createdAt DateTime        @default(now()) @map("created_at")
   saved     UserSavedWord[]
+  auditLogs AuditLog[]
 
   @@map("users")
+}
+
+// Who did what, from where. Entries older than 30 days are purged (AuditService). userId is kept null once the user is deleted.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?     @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  target    String?
+  detail    Json?
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("audit_logs")
 }
 
 // Spaced repetition (SM-2 style) state per user+word.

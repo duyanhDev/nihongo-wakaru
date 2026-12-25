@@ -53,4 +53,12 @@ describe('password auth', () => {
     const res = await post('/auth/register', { username: 'boss', password: 'secret1' }).expect(200);
     expect(res.body.role).toBe('admin');
   });
+
+  it('answers 429 after 10 tries from the same IP, and counts real client IPs separately', async () => {
+    const from = (ip: string) => request(app.getHttpServer()).post('/auth/login').set('X-Forwarded-For', ip).send({ username: 'mai', password: 'wrong11' });
+    for (let i = 0; i < 10; i++) await from('9.9.9.9').expect(401);
+    const res = await from('9.9.9.9').expect(429);
+    expect(res.body.message).toMatch(/Thử quá nhiều lần/);
+    await from('8.8.8.8').expect(401); // someone else behind the same proxy is not locked out
+  });
 });

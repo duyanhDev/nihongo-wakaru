@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import { AppShell, type View } from '@/components/app-shell';
 import { CatalogView } from '@/components/catalog-view';
 import { CatalogSheet } from '@/components/catalog-sheet';
+import { AccountSettings } from '@/components/account-settings';
+import { AuditAdmin } from '@/components/audit-admin';
 import { RolesAdmin } from '@/components/roles-admin';
 import { SavedView } from '@/components/saved-view';
 import { AccountButton } from '@/components/account-button';
@@ -172,8 +174,10 @@ function Settings() {
       <div className="space-y-3">
         <h2 className="font-semibold">Tài khoản</h2>
         <AccountButton className="max-w-xs" />
+        <AccountSettings />
       </div>
       <RolesAdmin />
+      <AuditAdmin />
       <div className="space-y-3">
         <h2 className="font-semibold">Giao diện</h2>
         <div role="radiogroup" aria-label="Giao diện" className="flex flex-wrap gap-2">

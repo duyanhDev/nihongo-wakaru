@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseFloatPipe, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseFloatPipe, ParseIntPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { IsString, MaxLength } from 'class-validator';
+import { AuditService } from '../audit/audit.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
 import { AddSentenceDto, EditItemDto, EditTranslationDto, MoveDto, RemoveItemDto, TranslationDto, VocabItemDto } from './vocab.dto';
@@ -13,7 +14,10 @@ class ParseDto {
 
 @Controller('vocab')
 export class VocabController {
-  constructor(private vocab: VocabService) {}
+  constructor(
+    private vocab: VocabService,
+    private audit: AuditService,
+  ) {}
 
   /** The shared catalog: every sentence anyone analysed. Public. */
   @Get('sentences')
@@ -25,59 +29,68 @@ export class VocabController {
   @HttpCode(200)
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  add(@Body() dto: AddSentenceDto) {
-    return this.vocab.add(dto.text);
+  async add(@Req() req: any, @Body() dto: AddSentenceDto) {
+    const row = await this.vocab.add(dto.text);
+    this.audit.log(req, 'sentence_add', { target: dto.text });
+    return row;
   }
 
   // The two item routes come before `sentences/:id`, or "item" would be read as an id.
   @Patch('sentences/item')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  editItem(@Body() dto: EditItemDto) {
-    return this.vocab.editItem(dto.sentence, dto.index, dto.item);
+  async editItem(@Req() req: any, @Body() dto: EditItemDto) {
+    await this.vocab.editItem(dto.sentence, dto.index, dto.item);
+    this.audit.log(req, 'item_edit', { target: dto.sentence, detail: { word: dto.item.surface } });
   }
 
   @Delete('sentences/item')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  removeItem(@Query() q: RemoveItemDto) {
-    return this.vocab.removeItem(q.sentence, Number(q.index), q.surface);
+  async removeItem(@Req() req: any, @Query() q: RemoveItemDto) {
+    await this.vocab.removeItem(q.sentence, Number(q.index), q.surface);
+    this.audit.log(req, 'item_remove', { target: q.sentence, detail: { word: q.surface } });
   }
 
   @Patch('sentences/:id')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  editTranslationById(@Param('id', ParseIntPipe) id: number, @Body() dto: EditTranslationDto) {
-    return this.vocab.editTranslationById(id, dto.translation);
+  async editTranslationById(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: EditTranslationDto) {
+    await this.vocab.editTranslationById(id, dto.translation);
+    this.audit.log(req, 'translation_edit', { target: `sentence:${id}` });
   }
 
   @Patch('sentences/:id/move')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  move(@Param('id', ParseIntPipe) id: number, @Body() dto: MoveDto) {
-    return this.vocab.move(id, dto.afterId);
+  async move(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: MoveDto) {
+    await this.vocab.move(id, dto.afterId);
+    this.audit.log(req, 'sentence_move', { target: `sentence:${id}`, detail: { afterId: dto.afterId } });
   }
 
   @Delete('sentences/:id')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.vocab.remove(id);
+  async remove(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    await this.vocab.remove(id);
+    this.audit.log(req, 'sentence_remove', { target: `sentence:${id}` });
   }
 
   @Patch('sentences')
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  editTranslation(@Body() dto: TranslationDto) {
-    return this.vocab.editTranslation(dto.sentence, dto.translation);
+  async editTranslation(@Req() req: any, @Body() dto: TranslationDto) {
+    await this.vocab.editTranslation(dto.sentence, dto.translation);
+    this.audit.log(req, 'translation_edit', { target: dto.sentence });
   }
 
   @Put('words')
   @HttpCode(200)
   @UseGuards(AuthGuard, RolesGuard)
   @Roles('editor', 'admin')
-  editWord(@Body() dto: VocabItemDto) {
-    return this.vocab.editWord(dto);
+  async editWord(@Req() req: any, @Body() dto: VocabItemDto) {
+    await this.vocab.editWord(dto);
+    this.audit.log(req, 'word_edit', { target: dto.surface });
   }
 
   @Post('parse')

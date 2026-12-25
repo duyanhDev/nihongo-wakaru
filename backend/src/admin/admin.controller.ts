@@ -1,12 +1,19 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseIntPipe, Patch, Req, UseGuards } from '@nestjs/common';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseIntPipe, Patch, Query, Req, UseGuards } from '@nestjs/common';
+import { IsIn, IsNumberString, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { hashPassword } from '../auth/auth.service';
+import { AuditService } from '../audit/audit.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { ROLES, Role, Roles, RolesGuard } from '../auth/roles.guard';
 import { PrismaService } from '../prisma/prisma.service';
 
 class RoleDto {
   @IsIn(ROLES) role: Role;
+}
+
+class AuditQueryDto {
+  @IsOptional() @IsString() @MaxLength(40) action?: string;
+  @IsOptional() @IsNumberString() userId?: string;
+  @IsOptional() @IsNumberString() cursor?: string;
 }
 
 class PasswordDto {
@@ -17,7 +24,10 @@ class PasswordDto {
 @UseGuards(AuthGuard, RolesGuard)
 @Roles('admin')
 export class AdminController {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+  ) {}
 
   @Get('users')
   users() {
@@ -30,17 +40,33 @@ export class AdminController {
     if (id === req.userId) throw new BadRequestException('Không thể đổi vai trò của chính mình.');
     const { count } = await this.prisma.user.updateMany({ where: { id }, data: { role: dto.role } });
     if (!count) throw new NotFoundException('Không tìm thấy người dùng.');
+    this.audit.log(req, 'role_change', { target: `user:${id}`, detail: { role: dto.role } });
     return { id, role: dto.role };
   }
 
   /** Admin sets a new password for a user (the "forgot password" path). Only works on password accounts. */
   @Patch('users/:id/password')
-  async setPassword(@Param('id', ParseIntPipe) id: number, @Body() dto: PasswordDto) {
+  async setPassword(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: PasswordDto) {
     const { count } = await this.prisma.user.updateMany({
       where: { id, username: { not: null } },
       data: { passwordHash: await hashPassword(dto.password) },
     });
     if (!count) throw new NotFoundException('Không tìm thấy tài khoản mật khẩu này.');
+    this.audit.log(req, 'password_reset', { target: `user:${id}` });
     return { id };
+  }
+
+  /** Newest first, 50 per page. `cursor` is the last id of the previous page. */
+  @Get('audit')
+  async auditLog(@Query() q: AuditQueryDto) {
+    const take = 50;
+    const rows = await this.prisma.auditLog.findMany({
+      where: { ...(q.action && { action: q.action }), ...(q.userId && { userId: Number(q.userId) }) },
+      orderBy: { id: 'desc' },
+      take: take + 1,
+      ...(q.cursor && { cursor: { id: Number(q.cursor) }, skip: 1 }),
+      include: { user: { select: { id: true, username: true, name: true, email: true } } },
+    });
+    return { items: rows.slice(0, take), nextCursor: rows.length > take ? rows[take - 1].id : null };
   }
 }

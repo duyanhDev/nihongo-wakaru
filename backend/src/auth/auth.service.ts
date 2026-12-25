@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   ServiceUnavailableException,
@@ -19,7 +20,7 @@ export async function hashPassword(pw: string) {
   return `${salt.toString("hex")}:${(await kdf(pw, salt)).toString("hex")}`;
 }
 
-async function checkPassword(pw: string, stored: string) {
+export async function checkPassword(pw: string, stored: string) {
   const [salt, key] = stored.split(":");
   const want = Buffer.from(key, "hex");
   const got = await kdf(pw, Buffer.from(salt, "hex"));
@@ -116,6 +117,14 @@ export class AuthService {
     if (!user?.passwordHash || !(await checkPassword(password, user.passwordHash)))
       throw new UnauthorizedException("Sai tên đăng nhập hoặc mật khẩu.");
     return { user, token: await this.session(user) };
+  }
+
+  /** A signed-in password account changes its own password; the current one must be right. Google accounts have none. */
+  async changePassword(userId: number, current: string, next: string) {
+    const user = await (this.prisma as any).user.findUnique({ where: { id: userId } });
+    if (!user?.passwordHash) throw new BadRequestException("Tài khoản này đăng nhập bằng Google, không có mật khẩu.");
+    if (!(await checkPassword(current, user.passwordHash))) throw new UnauthorizedException("Mật khẩu hiện tại không đúng.");
+    await (this.prisma as any).user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(next) } });
   }
 
   /** User id from a session token, or null when it is missing, forged or expired. */

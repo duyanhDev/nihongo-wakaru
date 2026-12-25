@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthGuard, SESSION_COOKIE } from './auth.guard';
 import { AuthService, SESSION_DAYS } from './auth.service';
+import { AuthThrottleGuard } from './throttle.guard';
 
 class GoogleLoginDto {
   @IsString()
@@ -31,28 +33,37 @@ export class AuthController {
   constructor(
     private auth: AuthService,
     private prisma: PrismaService,
+    private audit: AuditService,
   ) {}
 
   @Post('google')
   @HttpCode(200)
-  async google(@Body() dto: GoogleLoginDto, @Res({ passthrough: true }) res: any) {
+  async google(@Req() req: any, @Body() dto: GoogleLoginDto, @Res({ passthrough: true }) res: any) {
     const { user, token } = await this.auth.login(dto.credential);
+    this.audit.log(req, 'login_google', { userId: user.id });
     res.cookie(SESSION_COOKIE, token, { ...cookie(), maxAge: SESSION_DAYS * 86_400_000 });
     return publicUser(user);
   }
 
   @Post('register')
   @HttpCode(200)
-  async register(@Body() dto: CredentialsDto, @Res({ passthrough: true }) res: any) {
+  @UseGuards(AuthThrottleGuard)
+  async register(@Req() req: any, @Body() dto: CredentialsDto, @Res({ passthrough: true }) res: any) {
     const { user, token } = await this.auth.register(dto.username, dto.password);
+    this.audit.log(req, 'register', { userId: user.id, target: user.username });
     res.cookie(SESSION_COOKIE, token, { ...cookie(), maxAge: SESSION_DAYS * 86_400_000 });
     return publicUser(user);
   }
 
   @Post('login')
   @HttpCode(200)
-  async login(@Body() dto: CredentialsDto, @Res({ passthrough: true }) res: any) {
-    const { user, token } = await this.auth.loginPassword(dto.username, dto.password);
+  @UseGuards(AuthThrottleGuard)
+  async login(@Req() req: any, @Body() dto: CredentialsDto, @Res({ passthrough: true }) res: any) {
+    const { user, token } = await this.auth.loginPassword(dto.username, dto.password).catch((e) => {
+      if (e instanceof UnauthorizedException) this.audit.log(req, 'login_failed', { target: dto.username });
+      throw e;
+    });
+    this.audit.log(req, 'login', { userId: user.id });
     res.cookie(SESSION_COOKIE, token, { ...cookie(), maxAge: SESSION_DAYS * 86_400_000 });
     return publicUser(user);
   }
