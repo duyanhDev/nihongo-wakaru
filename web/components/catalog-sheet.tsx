@@ -14,6 +14,8 @@ interface Props {
 export function CatalogSheet({ open, onOpenChange, catalog, onSelect }: Props) {
   const { entries, page, pageCount, changing, setPage } = catalog;
 
+  console.log(entries);
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -33,25 +35,26 @@ export function CatalogSheet({ open, onOpenChange, catalog, onSelect }: Props) {
             </div>
           ) : (
             <div className="space-y-3 overflow-y-auto p-3">
-            <ul className="space-y-2">
-              {entries.map((e) => (
-                <li key={e.id} className="rounded-lg border hover:bg-muted/50">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelect(e);
-                      onOpenChange(false);
-                    }}
-                    className="block w-full rounded-lg p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                  >
-                    <span className="line-clamp-2 text-sm font-medium">{e.sentence}</span>
-                    <span className="line-clamp-2 text-sm font-medium text-green-500">{e.translation}</span>
-                    <span className="text-xs text-muted-foreground">{timeAgo(new Date(e.createdAt).getTime())}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <Pager page={page} count={pageCount} onPage={setPage} disabled={changing} />
+              <ul className="space-y-2">
+                {entries.map((e) => (
+                  <li key={e.id} className="rounded-lg border hover:bg-muted/50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelect(e);
+                        onOpenChange(false);
+                      }}
+                      className="block w-full rounded-lg p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      <span className="line-clamp-2 text-sm font-medium">{e.sentence}</span>
+                      <span className="line-clamp-2  text-amber-400 text-sm font-medium">{e.romaji}</span>
+                      <span className="line-clamp-2 text-sm font-medium text-green-500">{e.translation}</span>
+                      <span className="text-xs text-muted-foreground">{timeAgo(new Date(e.createdAt).getTime())}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <Pager page={page} count={pageCount} onPage={setPage} disabled={changing} />
             </div>
           )}
         </Dialog.Popup>
