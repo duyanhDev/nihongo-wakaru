@@ -86,8 +86,10 @@ export class VocabController {
   @Patch('sentences/:id/move')
   @UseGuards(AuthGuard)
   async move(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: MoveDto) {
-    await this.vocab.move(req.userId, id, dto.afterId);
-    this.audit.log(req, 'sentence_move', { target: `sentence:${id}`, detail: { afterId: dto.afterId } });
+    if (dto.beforeId !== undefined) await this.vocab.moveBefore(req.userId, id, dto.beforeId);
+    else if (dto.afterId !== undefined) await this.vocab.move(req.userId, id, dto.afterId);
+    else throw new BadRequestException('Thiếu vị trí mới.');
+    this.audit.log(req, 'sentence_move', { target: `sentence:${id}`, detail: { afterId: dto.afterId, beforeId: dto.beforeId } });
   }
 
   @Delete('sentences/:id')

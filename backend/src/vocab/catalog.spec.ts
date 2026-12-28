@@ -229,6 +229,21 @@ describe('per-user catalog', () => {
         expect(writes).toEqual([[1, 0], [2, 1000], [7, 2000], [3, 3000]]);
       });
 
+      it("goes right before a row (top of a page): it follows that row's predecessor", async () => {
+        prisma.sentence.findFirst.mockImplementation(async ({ where }: any) => {
+          if (where.id === 2) return { id: 2, position: 200 }; // the row it goes before
+          if (where.id === 1) return { id: 1, position: 100 }; // that row's predecessor
+          if (where.id === 7) return { id: 7 };
+          if (where.position?.lt !== undefined) return { id: 1 };
+          return { position: 200 }; // the next row after the predecessor
+        });
+        const before = (id: number, body: object) => as(2)(api().patch(`/vocab/sentences/${id}/move`).send(body));
+        await before(7, { beforeId: 2 }).expect(200);
+        expect(prisma.sentence.update).toHaveBeenCalledWith({ where: { id: 7 }, data: { position: 150 } });
+        await before(7, { beforeId: 7 }).expect(400);
+        await before(7, {}).expect(400);
+      });
+
       it('rejects moving after itself and unknown ids', async () => {
         await move(7, 7).expect(400);
         await move(99, null).expect(404);

@@ -59,5 +59,7 @@ export class EditTranslationDto {
 
 export class MoveDto {
   /** Id of the sentence it should come right after; null = first. */
-  @ValidateIf((o) => o.afterId !== null) @IsInt() afterId: number | null;
+  @IsOptional() @IsInt() afterId?: number | null;
+  /** Or the id of the sentence it should come right before: dropping at the top of a page, whose predecessor is on the previous page. Wins over afterId. */
+  @IsOptional() @IsInt() beforeId?: number;
 }

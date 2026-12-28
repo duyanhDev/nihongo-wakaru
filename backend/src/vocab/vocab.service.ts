@@ -175,6 +175,19 @@ export class VocabService {
     await this.prisma.sentence.update({ where: { id }, data: { position } });
   }
 
+  /** Put sentence `id` right before `beforeId`, i.e. after that row's predecessor (none = first). */
+  async moveBefore(userId: number, id: number, beforeId: number) {
+    if (beforeId === id) throw new BadRequestException("Không thể đặt câu trước chính nó.");
+    const target = await this.prisma.sentence.findFirst({ where: { id: beforeId, userId }, select: { position: true } });
+    if (!target) throw new NotFoundException("Không tìm thấy câu đứng sau.");
+    const prev = await this.prisma.sentence.findFirst({
+      where: { userId, id: { not: id }, position: { lt: target.position } },
+      orderBy: { position: "desc" },
+      select: { id: true },
+    });
+    return this.move(userId, id, prev?.id ?? null);
+  }
+
   private async renumber(userId: number, id: number, afterId: number | null) {
     const rest = await this.prisma.sentence.findMany({
       where: { userId, id: { not: id } },

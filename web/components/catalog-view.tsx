@@ -1,8 +1,11 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { Dialog } from '@base-ui/react/dialog';
 import { Menu } from '@base-ui/react/menu';
-import { Folder, GraduationCap, Library, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowUpToLine, Folder, GraduationCap, GripVertical, Library, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Pager } from '@/components/pager';
@@ -18,7 +21,7 @@ import { cn } from '@/lib/utils';
 const BASE = '/api/vocab/sentences';
 const focus = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 // checkbox | Tiếng Nhật | Nghĩa | Chủ đề (from sm up) | menu
-const COLS = 'grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)_2.5rem] items-center gap-3 px-3 sm:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1.2fr)_9.5rem_2.5rem]';
+const COLS = 'grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(0,1fr)_2.5rem] items-center gap-3 pr-3 pl-7 sm:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1.2fr)_9.5rem_2.5rem]';
 
 interface Props {
   catalog: ReturnType<typeof useCatalog>;
@@ -55,6 +58,13 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
   const [deletingTopic, setDeletingTopic] = useState(false);
   const [moving, setMoving] = useState<{ ids: number[]; to: number | null } | null>(null);
   const [deleting, setDeleting] = useState<CatalogEntry[] | null>(null);
+  const [local, setLocal] = useState<CatalogEntry[] | null>(null); // the dragged order, shown until the server's list is back
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const list = local ?? entries;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const onSearch = (v: string) => {
@@ -83,7 +93,17 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
       return false;
     } finally {
       setBusy(false);
+      setLocal(null);
     }
+  }
+
+  // Dragging reorders within this page. The top of a page is placed "before" the row it displaced, because its predecessor is on the page before.
+  function dragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const to = list.findIndex((r) => r.id === over.id);
+    const next = arrayMove(list, list.findIndex((r) => r.id === active.id), to);
+    setLocal(next);
+    void act(() => api('PATCH', `${BASE}/${active.id}/move`, to === 0 ? { beforeId: next[1].id } : { afterId: next[to - 1].id }));
   }
   const flip = (id: number) =>
     setSelected((cur) => {
@@ -188,9 +208,11 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
             <p className="text-sm text-muted-foreground">{q.trim() ? 'Thử từ khoá khác.' : 'Bấm “Thêm từ vựng” để phân tích và lưu một câu.'}</p>
           </div>
         ) : (
+          <DndContext id="catalog" sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
+          <SortableContext items={list.map((r) => r.id)} strategy={verticalListSortingStrategy}>
           <ul className="divide-y">
-            {entries.map((r) => (
-              <li key={r.id} className={cn(COLS, 'py-2.5 hover:bg-muted/40', selected.has(r.id) && 'bg-primary/5')}>
+            {list.map((r) => (
+              <SortableLi key={r.id} id={r.id} disabled={busy || changing} className={cn(COLS, 'py-2.5 hover:bg-muted/40', selected.has(r.id) && 'bg-primary/5')}>
                 <input type="checkbox" checked={selected.has(r.id)} onChange={() => flip(r.id)} aria-label={`Chọn “${r.sentence}”`} className="size-4 accent-primary" />
                 <button onClick={() => onSelect(r)} title="Xem phân tích từng từ" className={cn('min-w-0 rounded-lg text-left', focus)}>
                   <span lang="ja" className="font-jp block text-lg font-bold break-words">{r.sentence}</span>
@@ -225,6 +247,7 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
                         {[
                           { label: 'Xem phân tích', icon: Library, run: () => onSelect(r) },
                           { label: 'Sửa nghĩa', icon: Pencil, run: () => setEditing({ id: r.id, draft: r.translation }) },
+                          { label: 'Đưa lên đầu', icon: ArrowUpToLine, run: () => act(() => api('PATCH', `${BASE}/${r.id}/move`, { afterId: null }), 'Đã đưa lên đầu danh sách.') },
                           { label: 'Chuyển chủ đề', icon: Folder, run: () => setMoving({ ids: [r.id], to: r.topicId }) },
                           { label: 'Xoá', icon: Trash2, run: () => setDeleting([r]), danger: true },
                         ].map(({ label, icon: Icon, run, danger }) => (
@@ -236,9 +259,11 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
                     </Menu.Positioner>
                   </Menu.Portal>
                 </Menu.Root>
-              </li>
+              </SortableLi>
             ))}
           </ul>
+          </SortableContext>
+          </DndContext>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm text-muted-foreground">
           <span>Hiển thị {entries.length}{total > entries.length ? ` / ${total}` : ''} mục</span>
@@ -338,5 +363,26 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
         }}
       />
     </div>
+  );
+}
+
+/** A table row with a drag handle on its left edge (the grid columns are the row's own, so the handle sits outside the flow). */
+function SortableLi({ id, disabled, className, children }: { id: number; disabled: boolean; className: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn('relative', className, isDragging && 'z-10 bg-card shadow-lg')}>
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        disabled={disabled}
+        aria-label="Kéo để đổi vị trí"
+        className={cn('absolute top-1/2 left-1.5 -translate-y-1/2 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-40', focus)}
+      >
+        <GripVertical className="size-4" />
+      </button>
+      {children}
+    </li>
   );
 }
