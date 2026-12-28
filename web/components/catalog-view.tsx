@@ -3,16 +3,18 @@ import { useState } from 'react';
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Library, Pencil, Plus, Trash2 } from 'lucide-react';
+import { GraduationCap, GripVertical, Library, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Pager } from '@/components/pager';
+import { ReviewFlow } from '@/components/review-flow';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { timeAgo, useCatalog, type CatalogEntry } from '@/lib/catalog';
 
 const BASE = '/api/vocab/sentences';
+const MAX_REVIEW = 20; // each ticked sentence is one request when the quiz is built
 const rowBtn = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
 interface Props {
@@ -27,12 +29,23 @@ export function CatalogView({ catalog, onSelect }: Props) {
   const [pendingDelete, setPendingDelete] = useState<CatalogEntry | null>(null);
   const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<Map<number, CatalogEntry>>(new Map()); // ticked sentences, kept across pages
+  const [reviewing, setReviewing] = useState<CatalogEntry[] | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const list = local ?? entries;
+
+  function tick(r: CatalogEntry) {
+    if (!picked.has(r.id) && picked.size >= MAX_REVIEW) return void toast.error(`Chọn tối đa ${MAX_REVIEW} câu cho một bài ôn tập.`);
+    setPicked((p) => {
+      const n = new Map(p);
+      if (!n.delete(r.id)) n.set(r.id, r);
+      return n;
+    });
+  }
 
   // Run a change, then re-read the list. On failure the list goes back to what the server has.
   async function act(fn: () => Promise<unknown>, done?: string) {
@@ -80,12 +93,20 @@ export function CatalogView({ catalog, onSelect }: Props) {
       </Button>
     </form>
   );
+  if (reviewing) return <ReviewFlow entries={reviewing} onClose={() => setReviewing(null)} />;
   if (loading) return <p className="text-muted-foreground">Đang tải…</p>;
   if (loadError) return <p role="alert" className="text-destructive">Không tải được danh mục: {loadError.message}</p>;
 
   return (
     <div className="space-y-4">
       {addForm}
+      {picked.size > 0 && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-md">
+          <span className="flex-1 text-sm font-medium">Đã chọn {picked.size} câu</span>
+          <Button variant="outline" onClick={() => setPicked(new Map())}>Bỏ chọn</Button>
+          <Button onClick={() => setReviewing([...picked.values()])}><GraduationCap /> Tạo bài ôn tập</Button>
+        </div>
+      )}
       {list.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-3xl border border-dashed p-12 text-center">
           <Library className="size-8 text-muted-foreground" aria-hidden />
@@ -100,6 +121,8 @@ export function CatalogView({ catalog, onSelect }: Props) {
                 <SortableRow
                   key={r.id}
                   entry={r}
+                  ticked={picked.has(r.id)}
+                  onTick={() => tick(r)}
                   onSelect={onSelect}
                   onTranslation={(t) => act(() => api('PATCH', `${BASE}/${r.id}`, { translation: t }), 'Đã lưu bản dịch.')}
                   onDelete={() => setPendingDelete(r)}
@@ -115,7 +138,13 @@ export function CatalogView({ catalog, onSelect }: Props) {
         title="Xoá bài học?"
         description={pendingDelete ? `“${pendingDelete.sentence}” sẽ bị xoá khỏi danh mục của bạn. Các từ của câu vẫn được giữ.` : ''}
         confirmLabel="Xoá"
-        onConfirm={() => pendingDelete && act(() => api('DELETE', `${BASE}/${pendingDelete.id}`), 'Đã xoá bài học.')}
+        onConfirm={() =>
+          pendingDelete &&
+          act(async () => {
+            await api('DELETE', `${BASE}/${pendingDelete.id}`);
+            setPicked((p) => (p.delete(pendingDelete.id), new Map(p)));
+          }, 'Đã xoá bài học.')
+        }
       />
       <Pager page={page} count={pageCount} onPage={setPage} disabled={changing} />
     </div>
@@ -133,7 +162,7 @@ function RowText({ r }: { r: CatalogEntry }) {
   );
 }
 
-function SortableRow({ entry: r, onSelect, onTranslation, onDelete }: { entry: CatalogEntry; onSelect: (e: CatalogEntry) => void; onTranslation: (t: string) => void; onDelete: () => void }) {
+function SortableRow({ entry: r, ticked, onTick, onSelect, onTranslation, onDelete }: { entry: CatalogEntry; ticked: boolean; onTick: () => void; onSelect: (e: CatalogEntry) => void; onTranslation: (t: string) => void; onDelete: () => void }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: r.id });
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(r.translation);
@@ -158,6 +187,9 @@ function SortableRow({ entry: r, onSelect, onTranslation, onDelete }: { entry: C
       >
         <GripVertical className="size-5" />
       </button>
+      <label className="flex cursor-pointer items-center px-1">
+        <input type="checkbox" checked={ticked} onChange={onTick} aria-label={`Chọn câu "${r.sentence}" để ôn tập`} className="size-4 accent-primary" />
+      </label>
       <div className="min-w-0 flex-1 py-3">
         {editing ? (
           <>
