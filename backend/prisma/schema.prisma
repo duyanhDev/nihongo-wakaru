@@ -78,6 +78,8 @@ model UserSavedWord {
   lastReviewedAt DateTime? @map("last_reviewed_at")
   nextReviewAt   DateTime? @map("next_review_at")
   createdAt      DateTime  @default(now()) @map("created_at")
+  // The word as this user saved it (their own edits included), so what they type never shows to anyone else.
+  data           Json?
   word           Word      @relation(fields: [wordId], references: [id], onDelete: Cascade)
 
   @@unique([userId, wordId])

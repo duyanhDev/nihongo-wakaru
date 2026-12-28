@@ -1,6 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { BookMarked, Layers, ListChecks, Trash2 } from 'lucide-react';
+import useSWR from 'swr';
+import { api, getJson } from '@/lib/api';
+import type { VocabItem } from '@/lib/vocab';
 import { cn } from '@/lib/utils';
 import { useUser } from '@/lib/auth';
 import { useSavedWords } from '@/lib/saved-words';
@@ -18,7 +21,11 @@ export function SavedView() {
   const { words, remove } = useSavedWords();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('list');
   const [round, setRound] = useState(0); // bumping the key remounts a study session with a fresh shuffle
-  const restart = () => setRound((r) => r + 1);
+  // Flashcards follow the SM-2 schedule: only words due now, and every answer moves the next review date.
+  const { data: due, mutate: reloadDue } = useSWR<VocabItem[]>(user ? '/api/me/words/due' : null, getJson<VocabItem[]>, { revalidateOnFocus: false });
+  const restart = () => void reloadDue().then(() => setRound((r) => r + 1));
+  const review = (w: VocabItem, remember: boolean) =>
+    api('POST', '/api/me/words/review', { surface: w.surface, dictionary_form: w.dictionary_form, remember }).catch(() => undefined);
   const minWords = tab === 'quiz' ? 2 : 1;
 
   if (loading) return null;
@@ -69,7 +76,11 @@ export function SavedView() {
           ))}
         </ul>
       ) : tab === 'cards' ? (
-        <Flashcards key={round} words={words} onRestart={restart} />
+        due === undefined ? null : due.length === 0 ? (
+          <p className="rounded-3xl border border-dashed p-12 text-center font-medium">Hôm nay không còn từ nào cần ôn. Quay lại vào ngày mai!</p>
+        ) : (
+          <Flashcards key={round} words={due} onRestart={restart} onReview={review} />
+        )
       ) : (
         <Quiz key={round} words={words} onRestart={restart} />
       )}

@@ -60,12 +60,11 @@ describe('per-user catalog', () => {
   const api = () => request(app.getHttpServer());
   const parse = (id = 1) => api().post('/vocab/parse').set('Cookie', cookie(id)).send({ text: 'Yukkuri hanashite kudasai' }).expect(200);
 
-  it('answers a sentence this user analysed before from their catalog, with the latest edits and no LLM call', async () => {
+  it('answers a sentence this user analysed before from their catalog, with their own edits and no LLM call', async () => {
     prisma.sentence.findUnique.mockResolvedValue({ sentence, translation: 'Bản dịch đã sửa', result: { translation: 'cũ', items: [stored('Chậm rãi')] } });
-    prisma.word.findMany.mockResolvedValue([{ surface: 'ゆっくり', dictionaryForm: 'ゆっくり', data: stored('Từ đã sửa') }]);
     const res = await parse();
     expect(res.body.translation).toBe('Bản dịch đã sửa');
-    expect(res.body.items[0].meaning_vi).toBe('Từ đã sửa');
+    expect(res.body.items[0].meaning_vi).toBe('Chậm rãi');
     expect(generate).not.toHaveBeenCalled();
     expect(prisma.sentence.findUnique).toHaveBeenCalledWith({ where: { userId_sentence: { userId: 1, sentence } } });
   });
@@ -108,34 +107,19 @@ describe('per-user catalog', () => {
     await api().get('/vocab/sentences?page=abc').set('Cookie', cookie(1)).expect(400);
   });
 
-  describe('editing is for editors and admins only', () => {
-    const edit = (c?: string) => {
-      const r = api().put('/vocab/words').send(stored('Nghĩa mới'));
-      return c ? r.set('Cookie', c) : r;
-    };
+  describe('editing a translation needs a session', () => {
     const translate = (c?: string) => {
       const r = api().patch('/vocab/sentences').send({ sentence, translation: 'Dịch mới' });
       return c ? r.set('Cookie', c) : r;
     };
 
-    it('401 without a session, 403 for a plain user or a deleted account', async () => {
-      await edit().expect(401);
+    it('401 without a session', async () => {
       await translate().expect(401);
-      await edit(cookie(1)).expect(403);
-      await translate(cookie(1)).expect(403);
-      await edit(cookie(99)).expect(403);
       expect(prisma.word.upsert).not.toHaveBeenCalled();
       expect(prisma.sentence.update).not.toHaveBeenCalled();
     });
 
-    it('editor and admin change the shared word for everyone', async () => {
-      for (const id of [2, 3]) await edit(cookie(id)).expect(200);
-      const call = prisma.word.upsert.mock.calls[0][0];
-      expect(call.update.data.meaning_vi).toBe('Nghĩa mới');
-      expect(call.update.meaningVi).toBe('Nghĩa mới');
-    });
-
-    it('editor changes a translation in both the column and the stored result; unknown sentence is 404', async () => {
+    it('a user changes a translation in both the column and the stored result; unknown sentence is 404', async () => {
       prisma.sentence.findFirst.mockResolvedValue({ id: 1, sentence, translation: 'cũ', result: { translation: 'cũ', items: [] } });
       await translate(cookie(2)).expect(200);
       expect(prisma.sentence.findFirst).toHaveBeenCalledWith({ where: { userId: 2, sentence } });
@@ -157,7 +141,6 @@ describe('per-user catalog', () => {
       ];
       for (const call of calls) {
         await call().expect(401);
-        await as(1)(call()).expect(403);
       }
       expect(prisma.sentence.update).not.toHaveBeenCalled();
       expect(prisma.sentence.deleteMany).not.toHaveBeenCalled();
@@ -247,10 +230,10 @@ describe('per-user catalog', () => {
     const remove = (index: number, surface: string, id = 2) =>
       api().delete('/vocab/sentences/item').query({ sentence: 'ああいい', index, surface }).set('Cookie', cookie(id));
 
-    it('edit saves the word for everyone and keeps it at that place in the sentence', async () => {
+    it('edit changes only the own sentence of the user and keeps it at that place in the sentence', async () => {
       prisma.sentence.findUnique.mockResolvedValue(row);
       await edit({ ...word('いい'), meaning_vi: 'Tốt', kana: 'いい' }).expect(200);
-      expect(prisma.word.upsert).toHaveBeenCalled();
+      expect(prisma.word.upsert).not.toHaveBeenCalled();
       const { result } = prisma.sentence.update.mock.calls[0][0].data;
       expect(result.items.map((w: any) => w.meaning_vi)).toEqual(['x', 'Tốt']);
     });
@@ -300,7 +283,6 @@ describe('per-user catalog', () => {
       await remove(0, 'いい').expect(409);
       prisma.sentence.update.mockRejectedValueOnce(Object.assign(new Error(), { code: 'P2002' }));
       await remove(0, 'ああ').expect(409);
-      await remove(0, 'ああ', 1).expect(403);
     });
     it('add puts a card back at its place (undo) and the sentence text follows; bad place is 409', async () => {
       prisma.sentence.findUnique.mockResolvedValue({ ...row, sentence: 'いい', result: { translation: 't', items: [word('いい')] } });
@@ -309,7 +291,7 @@ describe('per-user catalog', () => {
       const { data } = prisma.sentence.update.mock.calls[0][0];
       expect(data.sentence).toBe('ああいい');
       expect(data.result.items.map((w: any) => w.surface)).toEqual(['ああ', 'いい']);
-      expect(prisma.word.upsert).toHaveBeenCalled();
+      expect(prisma.word.upsert).not.toHaveBeenCalled();
       await post(5).expect(409);
     });
   });

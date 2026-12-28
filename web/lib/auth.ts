@@ -17,7 +17,7 @@ export interface User {
 /** Best name to show for a user, whichever way they signed up. */
 export const label = (u: Pick<User, 'name' | 'username' | 'email'>) => u.name ?? u.username ?? u.email ?? '?';
 
-export const canEdit = (u: User | null) => u?.role === 'editor' || u?.role === 'admin';
+export const canEdit = (u: User | null) => u !== null;
 
 const ME = '/api/auth/me';
 

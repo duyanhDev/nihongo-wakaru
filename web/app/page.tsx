@@ -195,7 +195,7 @@ export default function Home() {
       {view === 'saved' && <SavedView />}
       {view === 'settings' && <Settings />}
 
-      {view === 'catalog' && (user ? <CatalogView catalog={catalog} onSelect={openEntry} canEdit={canEdit(user)} /> : userLoading ? null : <SignInPrompt what="danh mục từ vựng" />)}
+      {view === 'catalog' && (user ? <CatalogView catalog={catalog} onSelect={openEntry} /> : userLoading ? null : <SignInPrompt what="danh mục từ vựng" />)}
 
       {user && <CatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} catalog={catalog} onSelect={openEntry} />}
     </AppShell>

@@ -1,5 +1,5 @@
-import { BadRequestException, Controller, Delete, Get, HttpCode, Patch, Put, Query, Req, UseGuards, Body } from '@nestjs/common';
-import { IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { BadRequestException, Controller, Delete, Get, HttpCode, Patch, Post, Put, Query, Req, UseGuards, Body, ValidationPipe } from '@nestjs/common';
+import { IsBoolean, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,6 +10,10 @@ import { MeService } from './me.service';
 class WordRefDto {
   @IsString() @IsNotEmpty() @MaxLength(100) surface: string;
   @IsString() @IsNotEmpty() @MaxLength(100) dictionary_form: string;
+}
+
+class ReviewDto extends WordRefDto {
+  @IsBoolean() remember: boolean;
 }
 
 class ProfileDto {
@@ -54,9 +58,20 @@ export class MeController {
     return this.me.words(req.userId);
   }
 
+  @Get('words/due')
+  due(@Req() req: any) {
+    return this.me.dueWords(req.userId);
+  }
+
+  @Post('words/review')
+  @HttpCode(200)
+  review(@Req() req: any, @Body() dto: ReviewDto) {
+    return this.me.review(req.userId, dto.surface, dto.dictionary_form, dto.remember);
+  }
+
   @Put('words')
   @HttpCode(200)
-  saveWord(@Req() req: any, @Body() dto: VocabItemDto) {
+  saveWord(@Req() req: any, @Body(new ValidationPipe({ whitelist: true })) dto: VocabItemDto) {
     return this.me.saveWord(req.userId, dto);
   }
 

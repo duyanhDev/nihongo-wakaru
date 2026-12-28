@@ -29,7 +29,7 @@ function Done({ title, sub, onAgain }: { title: string; sub: string; onAgain: ()
 }
 
 /** Flip cards. "Chưa nhớ" sends the card to the back of the queue, so the round ends only when every card is known. */
-export function Flashcards({ words, onRestart }: { words: VocabItem[]; onRestart: () => void }) {
+export function Flashcards({ words, onRestart, onReview }: { words: VocabItem[]; onRestart: () => void; onReview?: (w: VocabItem, remember: boolean) => void }) {
   const [queue, setQueue] = useState(() => shuffle(words));
   const [flipped, setFlipped] = useState(false);
   const [known, setKnown] = useState(0);
@@ -39,6 +39,7 @@ export function Flashcards({ words, onRestart }: { words: VocabItem[]; onRestart
 
   const next = (remember: boolean) => {
     setFlipped(false);
+    onReview?.(w, remember);
     setQueue((q) => (remember ? q.slice(1) : [...q.slice(1), q[0]]));
     if (remember) setKnown((k) => k + 1);
   };

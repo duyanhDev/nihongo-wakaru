@@ -17,6 +17,7 @@ describe('/me (saved words)', () => {
   let cookie: string;
   const prisma: any = {
     word: { upsert: jest.fn(async () => ({ id: 3, data: item })), update: jest.fn() },
+    sentence: { findMany: jest.fn(async () => []) },
     userSavedWord: { upsert: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn() },
   };
 
@@ -45,13 +46,8 @@ describe('/me (saved words)', () => {
   it('saving never overwrites the shared word, and uses the cookie user', async () => {
     await api().put('/me/words').set('Cookie', cookie).send({ ...item, userId: 999 }).expect(200);
     expect(prisma.word.upsert.mock.calls[0][0].update).toEqual({});
-    expect(prisma.userSavedWord.upsert.mock.calls[0][0].create).toEqual({ userId: 7, wordId: 3 });
-  });
-
-  it('fills in data for a shared word that predates it', async () => {
-    prisma.word.upsert.mockResolvedValueOnce({ id: 3, data: null });
-    await api().put('/me/words').set('Cookie', cookie).send(item).expect(200);
-    expect(prisma.word.update).toHaveBeenCalledWith({ where: { id: 3 }, data: { data: item } });
+    expect(prisma.word.upsert.mock.calls[0][0].create.data).toBeUndefined(); // no user text in the shared row
+    expect(prisma.userSavedWord.upsert.mock.calls[0][0].create).toEqual({ userId: 7, wordId: 3, data: item }); // the stray userId in the body is dropped;
   });
 
   it('rejects a malformed word', async () => {
@@ -66,6 +62,14 @@ describe('/me (saved words)', () => {
     expect(res.body[0]).toEqual(edited);
     expect(res.body[1]).toMatchObject({ surface: 'は', dictionary_form: 'は', meaning_vi: 'Trợ từ', part_of_speech_color: 'gray', grammar_note: '' }); // row from before `data` existed
     expect(prisma.userSavedWord.findMany.mock.calls[0][0].where).toEqual({ userId: 7 });
+  });
+
+  it('shows the own edit of a saved word, not the shared version', async () => {
+    prisma.userSavedWord.findMany.mockResolvedValue([{ word: { data: item } }]);
+    prisma.sentence.findMany.mockResolvedValueOnce([{ result: { items: [{ ...item, meaning_vi: 'Của tôi' }] } }]);
+    const res = await api().get('/me/words').set('Cookie', cookie).expect(200);
+    expect(res.body[0].meaning_vi).toBe('Của tôi');
+    expect(prisma.sentence.findMany.mock.calls[0][0].where).toEqual({ userId: 7 });
   });
 
   it('un-saves by surface and dictionary form, only for this user', async () => {

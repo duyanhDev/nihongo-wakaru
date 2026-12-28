@@ -6,18 +6,14 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { normalizeJapanese } from "./japanese-input";
 import { LlmService } from "./llm.service";
 import { ParseResult, VocabItem } from "./types";
 import {
   ensureWord,
-  fillExample,
   json,
-  wordCols,
   wordItem,
-  wordKey,
   wordWhere,
 } from "./word-store";
 
@@ -49,7 +45,7 @@ export class VocabService {
     const enriched = await this.llm.analyze(text);
     const result = {
       translation: enriched.translation,
-      items: await this.withEdits(enriched.items),
+      items: enriched.items,
     };
     if (userId !== undefined) await this.persist(userId, result);
     return result;
@@ -166,14 +162,6 @@ export class VocabService {
   }
 
   /** Editor changes a word for everyone: every sentence shows it from now on. */
-  async editWord(w: VocabItem) {
-    await this.prisma.word.upsert({
-      where: wordWhere(w),
-      create: { ...wordCols(w), data: json(w) },
-      update: { ...wordCols(w), data: json(w) },
-    });
-  }
-
   /** The card at `index` must still be the word the editor saw, or the sentence changed under them. */
   private slot(
     row: { result: unknown } | null,
@@ -211,12 +199,10 @@ export class VocabService {
       const existing = await this.prisma.word.findUnique({
         where: wordWhere(item),
       });
-      if (existing?.data) saved = wordItem(existing);
-      else await ensureWord(this.prisma, item);
-    } else {
-      await this.editWord(item);
+      if (existing?.data) saved = wordItem(existing); // read only: a user's card never creates or changes a shared word
     }
-    if (!row?.result) return { item: saved }; // not in the catalog (yet): the word edit above is all there is to save
+    // A user's edit lives only in their own sentence; the shared `words` table is never written by a user edit.
+    if (!row?.result) return { item: saved };
     const result = this.slot(row, index, from);
     const items = result.items.map((w, i) => (i === index ? saved : w));
     try {
@@ -249,7 +235,6 @@ export class VocabService {
       throw new NotFoundException("Không tìm thấy câu này trong danh mục.");
     if (index > result.items.length)
       throw new ConflictException("Câu đã thay đổi, hãy tải lại rồi thử lại.");
-    await this.editWord(item);
     const items = [
       ...result.items.slice(0, index),
       item,
@@ -328,39 +313,10 @@ export class VocabService {
       });
       if (!row?.result) return null; // rows from before `result` existed are analysed once more and filled in
       const { items } = row.result as unknown as ParseResult;
-      return {
-        translation: row.translation,
-        items: await this.withEdits(items),
-      };
+      return { translation: row.translation, items }; // the user's own edits win over the shared words
     } catch (e) {
       this.log.warn(`Không đọc được danh mục: ${(e as Error).message}`);
       return null;
-    }
-  }
-
-  /** Swap in the stored (possibly edited) version of every word we already know, so a word looks the same in every sentence. */
-  private async withEdits(items: VocabItem[]): Promise<VocabItem[]> {
-    if (!this.hasDb || !items.length) return items;
-    try {
-      const rows = await this.prisma.word.findMany({
-        where: {
-          OR: items.map((w) => ({
-            surface: w.surface,
-            dictionaryForm: w.dictionary_form,
-          })),
-          data: { not: Prisma.DbNull },
-        },
-      });
-      const byKey = new Map(
-        rows.map((r) => [wordKey(wordItem(r)), wordItem(r)]),
-      );
-      return items.map((w) => {
-        const stored = byKey.get(wordKey(w));
-        return stored ? fillExample(stored, w) : w;
-      });
-    } catch (e) {
-      this.log.warn(`Không đọc được bản sửa từ vựng: ${(e as Error).message}`);
-      return items;
     }
   }
 
