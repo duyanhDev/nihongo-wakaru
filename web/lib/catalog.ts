@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { getJson } from '@/lib/api';
+import { useUser } from '@/lib/auth';
 
-/** The shared catalog: every sentence anyone analysed. Public, so no sign-in is needed to read it. */
+/** The signed-in user's own catalog. Guests have none (the server answers 401), so nothing is requested for them. */
 export interface CatalogEntry {
   id: number;
   sentence: string;
@@ -12,39 +13,38 @@ export interface CatalogEntry {
 }
 interface Page {
   items: CatalogEntry[];
-  nextCursor: number | null;
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 const KEY = '/api/vocab/sentences';
 
 export function useCatalog() {
-  const sample = process.env.NEXT_PUBLIC_USE_SAMPLE === '1';
-  const first = useSWR<Page>(sample ? null : KEY, getJson<Page>);
-  const [more, setMore] = useState<Page[]>([]);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const pages = first.data ? [first.data, ...more] : [];
-  const nextCursor = pages.length ? pages[pages.length - 1].nextCursor : null;
+  const { user } = useUser();
+  const [page, setPage] = useState(1);
+  // The user id is part of the key so a different account never shows the previous one's cached sentences.
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    user ? ([KEY, user.id, page] as const) : null,
+    ([url, , p]) => getJson<Page>(`${url}?page=${p}`),
+    { keepPreviousData: true },
+  );
+  const countOf = (d?: Page) => (d ? Math.max(1, Math.ceil(d.total / d.pageSize)) : 1);
+  const pageCount = countOf(data);
 
   return {
-    entries: pages.flatMap((p) => p.items),
-    loading: first.isLoading,
-    error: first.error as Error | undefined,
-    hasMore: nextCursor !== null,
-    loadingMore,
-    async loadMore() {
-      if (nextCursor === null) return;
-      setLoadingMore(true);
-      try {
-        const page = await getJson<Page>(`${KEY}?cursor=${nextCursor}`);
-        setMore((m) => [...m, page]);
-      } finally {
-        setLoadingMore(false);
-      }
-    },
-    /** Re-read from the top (a new sentence was added, or one was edited). Extra pages are dropped: their cursors would now be stale. */
-    refresh() {
-      setMore([]);
-      return first.mutate();
+    entries: data?.items ?? [],
+    loading: isLoading,
+    error: error as Error | undefined,
+    page,
+    pageCount,
+    changing: isValidating,
+    setPage,
+    /** Re-read the current page (a sentence was added, edited or removed). */
+    refresh: async () => {
+      const fresh = await mutate();
+      // Deleting the last sentence of the last page leaves that page empty: step back.
+      if (fresh && page > countOf(fresh)) setPage(countOf(fresh));
     },
   };
 }

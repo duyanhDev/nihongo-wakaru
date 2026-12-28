@@ -22,12 +22,12 @@ const llmReply = {
 };
 const roles: Record<number, string> = { 1: 'user', 2: 'editor', 3: 'admin' };
 
-describe('shared catalog', () => {
+describe('per-user catalog', () => {
   let app: any;
   let cookie: (id: number) => string;
   const generate = jest.fn(async () => ({ text: JSON.stringify(llmReply) }));
   const prisma: any = {
-    sentence: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), deleteMany: jest.fn(), aggregate: jest.fn() },
+    sentence: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), deleteMany: jest.fn(), aggregate: jest.fn() },
     $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
     word: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn(async ({ where }: any) => (roles[where.id] ? { role: roles[where.id] } : null)) },
@@ -54,18 +54,20 @@ describe('shared catalog', () => {
     prisma.word.findMany.mockResolvedValue([]);
     prisma.word.upsert.mockResolvedValue({ id: 1, data: {} });
     prisma.sentence.aggregate.mockResolvedValue({ _min: { position: -5000 } });
+    prisma.sentence.count.mockResolvedValue(0);
   });
 
   const api = () => request(app.getHttpServer());
-  const parse = () => api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai' }).expect(200);
+  const parse = (id = 1) => api().post('/vocab/parse').set('Cookie', cookie(id)).send({ text: 'Yukkuri hanashite kudasai' }).expect(200);
 
-  it('answers a sentence anyone analysed before from the catalog, with the latest edits and no LLM call', async () => {
+  it('answers a sentence this user analysed before from their catalog, with the latest edits and no LLM call', async () => {
     prisma.sentence.findUnique.mockResolvedValue({ sentence, translation: 'Bản dịch đã sửa', result: { translation: 'cũ', items: [stored('Chậm rãi')] } });
     prisma.word.findMany.mockResolvedValue([{ surface: 'ゆっくり', dictionaryForm: 'ゆっくり', data: stored('Từ đã sửa') }]);
     const res = await parse();
     expect(res.body.translation).toBe('Bản dịch đã sửa');
     expect(res.body.items[0].meaning_vi).toBe('Từ đã sửa');
     expect(generate).not.toHaveBeenCalled();
+    expect(prisma.sentence.findUnique).toHaveBeenCalledWith({ where: { userId_sentence: { userId: 1, sentence } } });
   });
 
   it('analyses a new sentence once, stores it, and never overwrites shared words', async () => {
@@ -74,9 +76,16 @@ describe('shared catalog', () => {
     expect(res.body.items).toHaveLength(3);
     expect(generate).toHaveBeenCalledTimes(1);
     const created = prisma.sentence.create.mock.calls[0][0].data;
-    expect(created).toMatchObject({ sentence, translation: 'Xin nói chậm thôi ạ!', position: -6000 }); // goes first
+    expect(created).toMatchObject({ userId: 1, sentence, translation: 'Xin nói chậm thôi ạ!', position: -6000 }); // goes first
     expect(created.result.items).toHaveLength(3);
     expect(prisma.word.upsert.mock.calls.every(([a]: any) => Object.keys(a.update).length === 0)).toBe(true);
+  });
+
+  it('a guest is analysed every time and nothing is stored', async () => {
+    await api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai' }).expect(200);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(prisma.sentence.findUnique).not.toHaveBeenCalled();
+    expect(prisma.sentence.create).not.toHaveBeenCalled();
   });
 
   it('analyses again a sentence stored before `result` existed, and fills it in', async () => {
@@ -86,14 +95,17 @@ describe('shared catalog', () => {
     expect(prisma.sentence.update.mock.calls[0][0].data.result.items).toHaveLength(3);
   });
 
-  it('pages the catalog in the editors order, by position', async () => {
-    const rows = Array.from({ length: 51 }, (_, i) => ({ id: 100 - i, sentence: 's', translation: 't', createdAt: new Date(), position: -i * 1000 }));
+  it('lists only the signed-in user\'s catalog, one numbered page at a time', async () => {
+    await api().get('/vocab/sentences').expect(401); // guests see no catalog
+    const rows = Array.from({ length: 20 }, (_, i) => ({ id: 100 - i, sentence: 's', translation: 't', createdAt: new Date(), position: -i * 1000 }));
     prisma.sentence.findMany.mockResolvedValue(rows);
-    const res = await api().get('/vocab/sentences?cursor=-5000.5').expect(200);
-    expect(res.body.items).toHaveLength(50);
-    expect(res.body.nextCursor).toBe(-49000);
-    expect(prisma.sentence.findMany.mock.calls[0][0]).toMatchObject({ where: { position: { gt: -5000.5 } }, orderBy: [{ position: 'asc' }, { id: 'desc' }], take: 51 });
-    await api().get('/vocab/sentences?cursor=abc').expect(400);
+    prisma.sentence.count.mockResolvedValue(45);
+    const res = await api().get('/vocab/sentences?page=3').set('Cookie', cookie(1)).expect(200);
+    expect(res.body).toMatchObject({ total: 45, page: 3, pageSize: 20 });
+    expect(res.body.items).toHaveLength(20);
+    expect(prisma.sentence.findMany.mock.calls[0][0]).toMatchObject({ where: { userId: 1 }, orderBy: [{ position: 'asc' }, { id: 'desc' }], skip: 40, take: 20 });
+    expect(prisma.sentence.count).toHaveBeenCalledWith({ where: { userId: 1 } });
+    await api().get('/vocab/sentences?page=abc').set('Cookie', cookie(1)).expect(400);
   });
 
   describe('editing is for editors and admins only', () => {
@@ -124,10 +136,11 @@ describe('shared catalog', () => {
     });
 
     it('editor changes a translation in both the column and the stored result; unknown sentence is 404', async () => {
-      prisma.sentence.findUnique.mockResolvedValue({ sentence, translation: 'cũ', result: { translation: 'cũ', items: [] } });
+      prisma.sentence.findFirst.mockResolvedValue({ id: 1, sentence, translation: 'cũ', result: { translation: 'cũ', items: [] } });
       await translate(cookie(2)).expect(200);
+      expect(prisma.sentence.findFirst).toHaveBeenCalledWith({ where: { userId: 2, sentence } });
       expect(prisma.sentence.update.mock.calls[0][0].data).toEqual({ translation: 'Dịch mới', result: { translation: 'Dịch mới', items: [] } });
-      prisma.sentence.findUnique.mockResolvedValue(null);
+      prisma.sentence.findFirst.mockResolvedValue(null);
       await translate(cookie(2)).expect(404);
     });
   });
@@ -164,7 +177,7 @@ describe('shared catalog', () => {
     });
 
     it('edits a translation by id, in the column and the stored result', async () => {
-      prisma.sentence.findUnique.mockResolvedValue({ id: 4, sentence, translation: 'cũ', result: { translation: 'cũ', items: [] } });
+      prisma.sentence.findFirst.mockResolvedValue({ id: 4, sentence, translation: 'cũ', result: { translation: 'cũ', items: [] } });
       await as(2)(api().patch('/vocab/sentences/4').send({ translation: 'Mới' })).expect(200);
       expect(prisma.sentence.update).toHaveBeenCalledWith({ where: { id: 4 }, data: { translation: 'Mới', result: { translation: 'Mới', items: [] } } });
       await as(2)(api().patch('/vocab/sentences/4').send({ translation: '' })).expect(400);
@@ -173,15 +186,26 @@ describe('shared catalog', () => {
     it('deletes a sentence; unknown id is 404', async () => {
       prisma.sentence.deleteMany.mockResolvedValueOnce({ count: 1 });
       await as(3)(api().delete('/vocab/sentences/4')).expect(200);
-      expect(prisma.sentence.deleteMany).toHaveBeenCalledWith({ where: { id: 4 } });
+      expect(prisma.sentence.deleteMany).toHaveBeenCalledWith({ where: { id: 4, userId: 3 } });
       prisma.sentence.deleteMany.mockResolvedValueOnce({ count: 0 });
       await as(3)(api().delete('/vocab/sentences/5')).expect(404);
     });
 
     describe('moving', () => {
       const move = (id: number, afterId: number | null) => as(2)(api().patch(`/vocab/sentences/${id}/move`).send({ afterId }));
-      const pos = (p: number | null) => prisma.sentence.findFirst.mockResolvedValue(p === null ? null : { position: p });
-      beforeEach(() => prisma.sentence.findUnique.mockImplementation(async ({ where }: any) => ({ id: where.id, position: where.id * 100 })));
+      // findFirst answers three questions: the moved row, the row it goes after (both by id), and the next row after that (by position).
+      const known = new Set([7, 2]);
+      let next: number | null = null;
+      const pos = (p: number | null) => (next = p);
+      beforeEach(() => {
+        known.add(7).add(2);
+        next = null;
+        prisma.sentence.findFirst.mockImplementation(async ({ where }: any) => {
+          expect(where.userId).toBe(2);
+          if (typeof where.id === 'number') return known.has(where.id) ? { id: where.id, position: where.id * 100 } : null;
+          return next === null ? null : { position: next };
+        });
+      });
 
       it('goes between its new neighbours: only that row changes', async () => {
         pos(300);
@@ -209,9 +233,7 @@ describe('shared catalog', () => {
 
       it('rejects moving after itself and unknown ids', async () => {
         await move(7, 7).expect(400);
-        prisma.sentence.findUnique.mockResolvedValueOnce(null);
         await move(99, null).expect(404);
-        prisma.sentence.findUnique.mockResolvedValueOnce({ id: 7 }).mockResolvedValueOnce(null);
         await move(7, 98).expect(404);
         await as(2)(api().patch('/vocab/sentences/7/move').send({ afterId: 'x' })).expect(400);
         expect(prisma.sentence.update).not.toHaveBeenCalled();

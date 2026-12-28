@@ -7,6 +7,7 @@ import { GripVertical, Library, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Button } from '@/components/ui/button';
+import { Pager } from '@/components/pager';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import { timeAgo, useCatalog, type CatalogEntry } from '@/lib/catalog';
@@ -17,13 +18,13 @@ const rowBtn = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 interface Props {
   catalog: ReturnType<typeof useCatalog>;
   onSelect: (e: CatalogEntry) => void;
-  /** Editors and admins can add, edit, delete and drag. The server checks the role again on every call. */
+  /** Editors and admins can add, edit, delete and drag (within the page). The server checks the role again on every call. */
   canEdit: boolean;
 }
 
-/** Every sentence anyone analysed, in the order the editors gave it (new sentences first). Opening one shows its word-by-word breakdown. */
+/** The user's own sentences, in the order they gave it (new sentences first), a page at a time. Opening one shows its word-by-word breakdown. */
 export function CatalogView({ catalog, onSelect, canEdit }: Props) {
-  const { entries, loading, error: loadError, hasMore, loadingMore, loadMore } = catalog;
+  const { entries, loading, error: loadError, page, pageCount, changing, setPage } = catalog;
   const [local, setLocal] = useState<CatalogEntry[] | null>(null); // the dragged order, shown until the server's list is back
   const [pendingDelete, setPendingDelete] = useState<CatalogEntry | null>(null);
   const [text, setText] = useState('');
@@ -91,7 +92,7 @@ export function CatalogView({ catalog, onSelect, canEdit }: Props) {
         <div className="flex flex-col items-center gap-2 rounded-3xl border border-dashed p-12 text-center">
           <Library className="size-8 text-muted-foreground" aria-hidden />
           <p className="font-medium">Chưa có câu nào được phân tích</p>
-          <p className="text-sm text-muted-foreground">Các câu mọi người phân tích sẽ hiện ở đây.</p>
+          <p className="text-sm text-muted-foreground">Các câu bạn phân tích sẽ hiện ở đây.</p>
         </div>
       ) : canEdit ? (
         <DndContext id="catalog" sensors={sensors} collisionDetection={closestCenter} onDragEnd={dragEnd}>
@@ -124,15 +125,11 @@ export function CatalogView({ catalog, onSelect, canEdit }: Props) {
         open={pendingDelete !== null}
         onOpenChange={(o) => !o && setPendingDelete(null)}
         title="Xoá câu khỏi danh mục?"
-        description={pendingDelete ? `“${pendingDelete.sentence}” sẽ bị xoá khỏi danh mục của mọi người. Các từ của câu vẫn được giữ.` : ''}
+        description={pendingDelete ? `“${pendingDelete.sentence}” sẽ bị xoá khỏi danh mục của bạn. Các từ của câu vẫn được giữ.` : ''}
         confirmLabel="Xoá"
         onConfirm={() => pendingDelete && act(() => api('DELETE', `${BASE}/${pendingDelete.id}`), 'Đã xoá câu.')}
       />
-      {hasMore && (
-        <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-          {loadingMore ? 'Đang tải…' : 'Tải thêm'}
-        </Button>
-      )}
+      <Pager page={page} count={pageCount} onPage={setPage} disabled={changing} />
     </div>
   );
 }

@@ -18,7 +18,7 @@ describe('/admin', () => {
       findMany: jest.fn(async () => [{ id: 1, email: 'a@x.com', name: null, picture: null, role: 'user' }]),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
-    auditLog: { findMany: jest.fn(async () => []) },
+    auditLog: { findMany: jest.fn(async () => []), count: jest.fn(async () => 0) },
   };
 
   beforeAll(async () => {
@@ -62,12 +62,15 @@ describe('/admin', () => {
     await api().patch('/admin/users/42/role').set('Cookie', cookie(3)).send({ role: 'user' }).expect(404);
   });
 
-  it('audit log is admin-only, newest first, paged by cursor', async () => {
+  it('audit log is admin-only, newest first, in numbered pages', async () => {
     await api().get('/admin/audit').set('Cookie', cookie(2)).expect(403);
-    prisma.auditLog.findMany.mockResolvedValueOnce(Array.from({ length: 51 }, (_, i) => ({ id: 100 - i })));
-    const res = await api().get('/admin/audit?action=login&cursor=200').set('Cookie', cookie(3)).expect(200);
+    prisma.auditLog.findMany.mockResolvedValueOnce(Array.from({ length: 50 }, (_, i) => ({ id: 100 - i })));
+    prisma.auditLog.count.mockResolvedValueOnce(120);
+    const res = await api().get('/admin/audit?action=login&page=2').set('Cookie', cookie(3)).expect(200);
+    expect(res.body).toMatchObject({ total: 120, page: 2, pageSize: 50 });
     expect(res.body.items).toHaveLength(50);
-    expect(res.body.nextCursor).toBe(51); // id of the 50th row
-    expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({ where: { action: 'login' }, orderBy: { id: 'desc' }, cursor: { id: 200 }, skip: 1 });
+    expect(prisma.auditLog.findMany.mock.calls[0][0]).toMatchObject({ where: { action: 'login' }, orderBy: { id: 'desc' }, skip: 50, take: 50 });
+    expect(prisma.auditLog.count).toHaveBeenCalledWith({ where: { action: 'login' } });
+    await api().get('/admin/audit?page=x').set('Cookie', cookie(3)).expect(400);
   });
 });

@@ -43,6 +43,7 @@ model User {
   createdAt DateTime        @default(now()) @map("created_at")
   saved     UserSavedWord[]
   auditLogs AuditLog[]
+  sentences Sentence[]
 
   @@map("users")
 }
@@ -84,10 +85,13 @@ model UserSavedWord {
   @@map("user_saved_words")
 }
 
-// One row per analysed sentence: the whole sentence in one column, plus its Vietnamese meaning.
+// One row per analysed sentence per user: the whole sentence in one column, plus its Vietnamese meaning.
+// userId is null only on rows from before catalogs were per user; nobody can see those.
 model Sentence {
   id          Int      @id @default(autoincrement())
-  sentence    String   @unique
+  userId      Int?     @map("user_id")
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sentence    String
   translation String
   result      Json?
   // Order in the shared catalog, smallest first. Editors drag sentences, so it is not tied to id; a move sets the midpoint
@@ -95,6 +99,7 @@ model Sentence {
   position    Float    @default(0)
   createdAt   DateTime @default(now()) @map("created_at")
 
-  @@index([position])
+  @@unique([userId, sentence])
+  @@index([userId, position])
   @@map("sentences")
 }

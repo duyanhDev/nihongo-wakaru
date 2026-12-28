@@ -13,7 +13,7 @@ class RoleDto {
 class AuditQueryDto {
   @IsOptional() @IsString() @MaxLength(40) action?: string;
   @IsOptional() @IsNumberString() userId?: string;
-  @IsOptional() @IsNumberString() cursor?: string;
+  @IsOptional() @IsNumberString() page?: string;
 }
 
 class PasswordDto {
@@ -56,17 +56,22 @@ export class AdminController {
     return { id };
   }
 
-  /** Newest first, 50 per page. `cursor` is the last id of the previous page. */
+  /** Newest first, 50 per page; `page` starts at 1. */
   @Get('audit')
   async auditLog(@Query() q: AuditQueryDto) {
-    const take = 50;
-    const rows = await this.prisma.auditLog.findMany({
-      where: { ...(q.action && { action: q.action }), ...(q.userId && { userId: Number(q.userId) }) },
-      orderBy: { id: 'desc' },
-      take: take + 1,
-      ...(q.cursor && { cursor: { id: Number(q.cursor) }, skip: 1 }),
-      include: { user: { select: { id: true, username: true, name: true, email: true } } },
-    });
-    return { items: rows.slice(0, take), nextCursor: rows.length > take ? rows[take - 1].id : null };
+    const pageSize = 50;
+    const page = Math.max(1, Number(q.page) || 1);
+    const where = { ...(q.action && { action: q.action }), ...(q.userId && { userId: Number(q.userId) }) };
+    const [items, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { user: { select: { id: true, username: true, name: true, email: true } } },
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    return { items, total, page, pageSize };
   }
 }

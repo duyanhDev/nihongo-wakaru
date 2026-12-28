@@ -10,6 +10,7 @@ import { AccountSettings } from '@/components/account-settings';
 import { AuditAdmin } from '@/components/audit-admin';
 import { RolesAdmin } from '@/components/roles-admin';
 import { SavedView } from '@/components/saved-view';
+import { SignInPrompt } from '@/components/sign-in-prompt';
 import { AccountButton } from '@/components/account-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,7 @@ import { parseSentence, type ParseResult, type VocabItem } from '@/lib/vocab';
 
 const TITLES: Record<View, [string, string]> = {
   analyze: ['Học tiếng Nhật theo từng từ', 'Hiểu từng từ, nắm vững từng câu.'],
-  catalog: ['Danh mục từ vựng', 'Các câu mọi người đã phân tích, mới nhất trước.'],
+  catalog: ['Danh mục từ vựng', 'Các câu bạn đã phân tích, mới nhất trước.'],
   saved: ['Từ vựng đã lưu', 'Ôn lại bằng danh sách, flashcard hoặc trắc nghiệm.'],
   settings: ['Cài đặt', 'Tuỳ chỉnh giao diện.'],
 };
@@ -42,7 +43,7 @@ export default function Home() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const catalog = useCatalog();
   const saved = useSavedWords();
-  const { user } = useUser();
+  const { user, loading: userLoading } = useUser();
   const { mutate } = useSWRConfig();
   const [title, subtitle] = TITLES[view];
 
@@ -157,6 +158,7 @@ export default function Home() {
           <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
           <p className="mt-1 text-muted-foreground">{subtitle}</p>
         </div>
+        {user && (
         <button
           onClick={() => setCatalogOpen(true)}
           aria-label="Xem danh mục từ vựng"
@@ -165,6 +167,7 @@ export default function Home() {
           <Library className="size-4" />
           <span className="hidden sm:inline">Danh mục</span>
         </button>
+        )}
       </header>
 
       {view === 'analyze' && (
@@ -192,9 +195,9 @@ export default function Home() {
       {view === 'saved' && <SavedView />}
       {view === 'settings' && <Settings />}
 
-      {view === 'catalog' && <CatalogView catalog={catalog} onSelect={openEntry} canEdit={canEdit(user)} />}
+      {view === 'catalog' && (user ? <CatalogView catalog={catalog} onSelect={openEntry} canEdit={canEdit(user)} /> : userLoading ? null : <SignInPrompt what="danh mục từ vựng" />)}
 
-      <CatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} catalog={catalog} onSelect={openEntry} />
+      {user && <CatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} catalog={catalog} onSelect={openEntry} />}
     </AppShell>
   );
 }

@@ -36,8 +36,8 @@ describe('POST /vocab/parse', () => {
     expect(res.body.items[1]).toMatchObject({ surface: 'はなして', dictionary_form: 'はなす', romaji: 'hanasu', surface_romaji: 'hanashite', part_of_speech_color: 'blue' });
   });
 
-  it('GET /vocab/sentences is empty without a DB', async () => {
-    await request(app.getHttpServer()).get('/vocab/sentences').expect(200, { items: [], nextCursor: null });
+  it('GET /vocab/sentences needs a sign-in', async () => {
+    await request(app.getHttpServer()).get('/vocab/sentences').expect(401);
   });
 
   it('400 on empty / non-Japanese / missing text', async () => {

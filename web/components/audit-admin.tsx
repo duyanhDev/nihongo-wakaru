@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
-import useSWRInfinite from 'swr/infinite';
+import useSWR from 'swr';
+import { Pager } from '@/components/pager';
 import { getJson } from '@/lib/api';
 import { label, useUser, type User } from '@/lib/auth';
 import { describeAgent } from '@/lib/ua';
@@ -18,7 +19,9 @@ interface Entry {
 
 interface Page {
   items: Entry[];
-  nextCursor: number | null;
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 const ACTIONS: Record<string, string> = {
@@ -42,20 +45,25 @@ const ACTIONS: Record<string, string> = {
 export function AuditAdmin() {
   const { user: me } = useUser();
   const [action, setAction] = useState('');
+  const [page, setPage] = useState(1);
   const isAdmin = me?.role === 'admin';
-  const { data, error, size, setSize, isValidating } = useSWRInfinite<Page>(
-    (i, prev: Page | null) => (!isAdmin || (prev && !prev.nextCursor) ? null : `/api/admin/audit?${new URLSearchParams({ ...(action && { action }), ...(prev?.nextCursor && { cursor: String(prev.nextCursor) }) })}`),
+  const { data, error, isValidating } = useSWR<Page>(
+    isAdmin ? `/api/admin/audit?${new URLSearchParams({ ...(action && { action }), page: String(page) })}` : null,
     getJson<Page>,
+    { keepPreviousData: true },
   );
-  const items = data?.flatMap((p) => p.items) ?? [];
-  const next = data?.[data.length - 1]?.nextCursor;
+  const items = data?.items ?? [];
+  const pageCount = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   if (!isAdmin) return null;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Nhật ký thao tác</h2>
-        <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Lọc theo hành động" className="h-9 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <select value={action} onChange={(e) => {
+            setAction(e.target.value);
+            setPage(1);
+          }} aria-label="Lọc theo hành động" className="h-9 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <option value="">Tất cả hành động</option>
           {Object.entries(ACTIONS).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
@@ -82,9 +90,7 @@ export function AuditAdmin() {
         ))}
         {!items.length && !error && <li className="p-4 text-muted-foreground">Chưa có thao tác nào.</li>}
       </ul>
-      {next && (
-        <button onClick={() => setSize(size + 1)} disabled={isValidating} className="h-9 rounded-lg border bg-card px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">Tải thêm</button>
-      )}
+      <Pager page={page} count={pageCount} onPage={setPage} disabled={isValidating} />
     </div>
   );
 }

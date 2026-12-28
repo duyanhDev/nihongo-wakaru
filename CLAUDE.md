@@ -30,6 +30,8 @@ Request flow for `POST /vocab/parse {text}` (`backend/src/vocab/`):
 
 Part-of-speech colour is a shared contract: `PosColor` (`teal|blue|purple|coral|amber|gray`) is defined in `backend/src/vocab/types.ts` and mirrored in `web/lib/vocab.ts` (along with `VocabItem`). Changing the response shape or colour set means editing both sides plus the LLM `SYSTEM_PROMPT`.
 
+The catalog (`sentences`) is per user: unique on `userId + sentence`, `GET /vocab/sentences` needs a session and is paged (`?page=`, 20 per page); guests can still `POST /vocab/parse` but nothing is stored. `GET /admin/audit` is paged the same way (`?page=`, 50 per page).
+
 Prisma schema also has `UserSavedWord` (SM-2 style spaced-repetition state; `userId` is a plain string until auth exists). Nothing in the API uses it yet.
 
 Frontend: `web/app/page.tsx` (client component, calls `parseSentence` in `web/lib/vocab.ts`) renders `web/components/vocab-diagram.tsx`. UI primitives are shadcn-style in `web/components/ui/`.

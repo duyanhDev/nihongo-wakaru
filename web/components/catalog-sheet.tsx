@@ -1,7 +1,7 @@
 'use client';
 import { Dialog } from '@base-ui/react/dialog';
 import { Library, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Pager } from '@/components/pager';
 import { timeAgo, useCatalog, type CatalogEntry } from '@/lib/catalog';
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
 }
 
 export function CatalogSheet({ open, onOpenChange, catalog, onSelect }: Props) {
-  const { entries, hasMore, loadingMore, loadMore } = catalog;
+  const { entries, page, pageCount, changing, setPage } = catalog;
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -32,7 +32,8 @@ export function CatalogSheet({ open, onOpenChange, catalog, onSelect }: Props) {
               Chưa có câu nào được phân tích
             </div>
           ) : (
-            <ul className="space-y-2 overflow-y-auto p-3">
+            <div className="space-y-3 overflow-y-auto p-3">
+            <ul className="space-y-2">
               {entries.map((e) => (
                 <li key={e.id} className="rounded-lg border hover:bg-muted/50">
                   <button
@@ -49,14 +50,9 @@ export function CatalogSheet({ open, onOpenChange, catalog, onSelect }: Props) {
                   </button>
                 </li>
               ))}
-              {hasMore && (
-                <li>
-                  <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
-                    {loadingMore ? 'Đang tải…' : 'Tải thêm'}
-                  </Button>
-                </li>
-              )}
             </ul>
+            <Pager page={page} count={pageCount} onPage={setPage} disabled={changing} />
+            </div>
           )}
         </Dialog.Popup>
       </Dialog.Portal>
