@@ -10,7 +10,7 @@ Two independent packages, no root `package.json`: `backend/` (NestJS + Prisma) a
 
 Backend (`cd backend`, serves :3001):
 - `npm run start:dev` — watch mode; `npm run build`; `npm test` (jest, `src/**/*.spec.ts`)
-- Single test: `npx jest japanese-tokenizer` or `npx jest -t "<test name>"`
+- Single test: `npx jest japanese-input` or `npx jest -t "<test name>"`
 - `npx prisma migrate deploy` (needs DB), `npm run prisma:generate`
 - Env: see below. Needs `DATABASE_URL`, `DIRECT_URL` (Supabase), `GEMINI_API_KEY`, `LLM_MODEL` (default `gemini-2.5-flash`), `FRONTEND_ORIGIN`, `PORT`.
 
@@ -24,8 +24,8 @@ Env: ONE file for both apps, `.env.production` at the repo root (template: `.env
 
 Request flow for `POST /vocab/parse {text}` (`backend/src/vocab/`):
 1. `VocabController` validates (string, ≤300 chars) → `VocabService.parse`.
-2. `JapaneseTokenizerService` — `normalize` converts romaji→kana via wanakana, strips whitespace, and rejects non-Japanese with 400. Then Kuromoji tokenizes, merging verb + て/で + auxiliaries into one token. No LLM involved, so it is testable alone.
-3. `LlmService.enrich` — sends the pre-split tokens to Gemini with `SYSTEM_PROMPT`. The prompt forbids re-splitting: output must have the same count and order as input, and `merge` reconciles it with the tokens. Errors: 503 missing API key, 502 LLM failure or bad JSON.
+2. `normalizeJapanese` (`japanese-input.ts`) — validation and catalog key only: romaji→kana via wanakana, strips whitespace and punctuation, rejects non-Japanese with 400. Its output is NOT sent to the LLM. A sentence already in the catalog is returned without an LLM call.
+3. `LlmService.analyze` — sends the user's original text to Gemini with `SYSTEM_PROMPT`; the LLM itself splits the sentence into phrases (grammar units such as なの or verb+て+ください stay together) and returns reading, meaning, part of speech and grammar note per phrase. Errors: 503 missing API key, 502 LLM failure, bad JSON or no words.
 4. `VocabService.persist` — best-effort upsert into `words` (unique on `surface + dictionaryForm`). Skipped when `DATABASE_URL` is unset; DB failures are logged and swallowed, never failing the lookup.
 
 Part-of-speech colour is a shared contract: `PosColor` (`teal|blue|purple|coral|amber|gray`) is defined in `backend/src/vocab/types.ts` and mirrored in `web/lib/vocab.ts` (along with `VocabItem`). Changing the response shape or colour set means editing both sides plus the LLM `SYSTEM_PROMPT`.

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { JapaneseTokenizerService } from './japanese-tokenizer.service';
+import { normalizeJapanese } from './japanese-input';
 import { LlmService } from './llm.service';
 import { ParseResult, VocabItem } from './types';
 import { ensureWord, json, wordCols, wordItem, wordKey, wordWhere } from './word-store';
@@ -13,7 +13,6 @@ const STEP = 1000; // gap between neighbours when a sentence goes first or last
 export class VocabService {
   private log = new Logger(VocabService.name);
   constructor(
-    private tokenizer: JapaneseTokenizerService,
     private llm: LlmService,
     private prisma: PrismaService,
   ) {}
@@ -24,10 +23,9 @@ export class VocabService {
 
   /** A sentence analysed before (by anyone) comes straight from the catalog: no LLM call, and it carries the latest edits. */
   async parse(text: string): Promise<ParseResult> {
-    const tokens = await this.tokenizer.tokenize(text);
-    const known = await this.known(tokens.map((t) => t.surface).join(''));
+    const known = await this.known(normalizeJapanese(text));
     if (known) return known;
-    const enriched = await this.llm.enrich(tokens);
+    const enriched = await this.llm.analyze(text);
     const result = { translation: enriched.translation, items: await this.withEdits(enriched.items) };
     await this.persist(result);
     return result;

@@ -5,9 +5,9 @@ import { AppModule } from '../app.module';
 import { LlmService } from './llm.service';
 
 const words = [
-  { kanji: null, kana: 'ゆっくり', meaning_vi: 'Chậm rãi', part_of_speech: 'Trạng từ', part_of_speech_color: 'teal', grammar_note: 'Trạng từ chỉ tốc độ.', example: 'ゆっくり歩く。', example_vi: 'Đi bộ chậm rãi.' },
-  { kanji: '話す', kana: 'はなす', meaning_vi: 'Nói', part_of_speech: 'Động từ', part_of_speech_color: 'blue', grammar_note: "Dạng て của 'hanasu'." },
-  { kanji: '下さる', kana: 'くださる', meaning_vi: 'Làm ơn', part_of_speech: 'Cách nói lịch sự', part_of_speech_color: 'purple', grammar_note: 'Nhờ vả lịch sự.' },
+  { surface: 'ゆっくり', reading: 'ゆっくり', dictionary_form: 'ゆっくり', kanji: null, kana: 'ゆっくり', meaning_vi: 'Chậm rãi', part_of_speech: 'Trạng từ', part_of_speech_color: 'teal', grammar_note: 'Trạng từ chỉ tốc độ.', example: 'ゆっくり歩く。', example_vi: 'Đi bộ chậm rãi.' },
+  { surface: 'はなして', reading: 'はなして', dictionary_form: 'はなす', kanji: '話す', kana: 'はなす', meaning_vi: 'Nói', part_of_speech: 'Động từ', part_of_speech_color: 'blue', grammar_note: "Dạng て của 'hanasu'." },
+  { surface: 'ください', reading: 'ください', dictionary_form: 'くださる', kanji: '下さる', kana: 'くださる', meaning_vi: 'Làm ơn', part_of_speech: 'Cách nói lịch sự', part_of_speech_color: 'purple', grammar_note: 'Nhờ vả lịch sự.' },
 ];
 const llmReply = { translation: 'Xin nói chậm thôi ạ!', words };
 
