@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../app.module';
+import { AuthGuard } from '../auth/auth.guard';
 import { LlmService } from './llm.service';
 
 const words = [
@@ -15,7 +16,10 @@ describe('POST /vocab/parse', () => {
   let app: any;
   let llm: LlmService;
   beforeAll(async () => {
-    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const mod = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: (ctx: any) => ((ctx.switchToHttp().getRequest().userId = 1), true) }) // sign-in itself is tested in catalog.spec
+      .compile();
     // After compile on purpose: building PrismaClient re-loads backend/.env into process.env, which would defeat this.
     delete process.env.DATABASE_URL; // skip persistence
     app = mod.createNestApplication();
@@ -34,10 +38,6 @@ describe('POST /vocab/parse', () => {
     expect(res.body.items).toHaveLength(3);
     expect(res.body.items[0]).toMatchObject({ surface_romaji: 'yukkuri', example: 'ゆっくり歩く。' });
     expect(res.body.items[1]).toMatchObject({ surface: 'はなして', dictionary_form: 'はなす', romaji: 'hanasu', surface_romaji: 'hanashite', part_of_speech_color: 'blue' });
-  });
-
-  it('GET /vocab/sentences needs a sign-in', async () => {
-    await request(app.getHttpServer()).get('/vocab/sentences').expect(401);
   });
 
   it('400 on empty / non-Japanese / missing text', async () => {

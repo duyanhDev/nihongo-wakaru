@@ -82,11 +82,9 @@ describe('per-user catalog', () => {
     expect(prisma.word.upsert.mock.calls.every(([a]: any) => Object.keys(a.update).length === 0)).toBe(true);
   });
 
-  it('a guest is analysed every time and nothing is stored', async () => {
-    await api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai' }).expect(200);
-    expect(generate).toHaveBeenCalledTimes(1);
-    expect(prisma.sentence.findUnique).not.toHaveBeenCalled();
-    expect(prisma.sentence.create).not.toHaveBeenCalled();
+  it('a guest cannot analyse: 401 and no LLM call', async () => {
+    await api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai' }).expect(401);
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it('analyses again a sentence stored before `result` existed, and fills it in', async () => {

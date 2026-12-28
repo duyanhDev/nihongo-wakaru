@@ -1,8 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
-import { AuthGuard, SESSION_COOKIE } from '../auth/auth.guard';
-import { AuthService } from '../auth/auth.service';
+import { AuthGuard } from '../auth/auth.guard';
 import { AddSentenceDto, EditItemDto, EditTranslationDto, MoveDto, RemoveItemDto, SentenceTopicDto, TranslationDto } from './vocab.dto';
 import { VocabService } from './vocab.service';
 
@@ -21,7 +20,6 @@ export class VocabController {
   constructor(
     private vocab: VocabService,
     private audit: AuditService,
-    private auth: AuthService,
   ) {}
 
   /** The signed-in user's own catalog, one page at a time (`page` starts at 1). Guests get 401. */
@@ -102,9 +100,8 @@ export class VocabController {
 
   @Post('parse')
   @HttpCode(200)
-  async parse(@Req() req: any, @Body() dto: ParseDto) {
-    // Open to guests; a signed-in user's analysis is also kept in their catalog.
-    const userId = await this.auth.verify(req.cookies?.[SESSION_COOKIE]);
-    return this.vocab.parse(dto.text, userId ?? undefined, userId === null ? undefined : dto.topicId);
+  @UseGuards(AuthGuard)
+  parse(@Req() req: any, @Body() dto: ParseDto) {
+    return this.vocab.parse(dto.text, req.userId, dto.topicId);
   }
 }

@@ -13,8 +13,8 @@ import { AccountSettings } from '@/components/account-settings';
 import { AuditAdmin } from '@/components/audit-admin';
 import { RolesAdmin } from '@/components/roles-admin';
 import { SavedView } from '@/components/saved-view';
-import { SignInPrompt } from '@/components/sign-in-prompt';
 import { AccountButton } from '@/components/account-button';
+import { LoginScreen } from '@/components/login-screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { VocabDiagram } from '@/components/vocab-diagram';
@@ -35,7 +35,7 @@ const TITLES: Record<View, [string, string]> = {
 
 export default function Home() {
   const [view, setView] = useState<View>('analyze');
-  const [text, setText] = useState('Yukkuri hanashite kudasai');
+  const [text, setText] = useState('');
   const [result, setResult] = useState<ParseResult | null>(null);
   // Undo runs long after the click that made it, so it reads the sentence as it is now, not as it was then.
   const resultRef = useRef(result);
@@ -159,6 +159,10 @@ export default function Home() {
     }
   }
 
+  // The whole app needs an account; wait for the session check first so a signed-in user does not see a flash of this.
+  if (userLoading) return null;
+  if (!user) return <LoginScreen />;
+
   return (
     <AppShell view={view} savedCount={saved.words.length} onNavigate={(v) => (setReviewTopic(null), setView(v))}>
       <header className="mb-6 flex items-start justify-between gap-4">
@@ -167,14 +171,14 @@ export default function Home() {
           <p className="mt-1 text-muted-foreground">{subtitle}</p>
         </div>
         {user && (
-        <button
-          onClick={() => setCatalogOpen(true)}
-          aria-label="Xem danh mục từ vựng"
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border bg-card px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <Library className="size-4" />
-          <span className="hidden sm:inline">Danh mục</span>
-        </button>
+          <button
+            onClick={() => setCatalogOpen(true)}
+            aria-label="Xem danh mục từ vựng"
+            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border bg-card px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <Library className="size-4" />
+            <span className="hidden sm:inline">Danh mục</span>
+          </button>
         )}
       </header>
 
@@ -210,7 +214,7 @@ export default function Home() {
       {view === 'review' && <ReviewView key={reviewTopic ?? 'all'} initialTopic={reviewTopic} />}
       {view === 'settings' && <Settings />}
 
-      {view === 'catalog' && (user ? <CatalogView catalog={catalog} onSelect={openEntry} onReviewTopic={(id) => (setReviewTopic(id), setView('review'))} /> : userLoading ? null : <SignInPrompt what="danh mục từ vựng" />)}
+      {view === 'catalog' && <CatalogView catalog={catalog} onSelect={openEntry} onReviewTopic={(id) => (setReviewTopic(id), setView('review'))} />}
 
       {user && <CatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} catalog={catalog} onSelect={openEntry} />}
     </AppShell>

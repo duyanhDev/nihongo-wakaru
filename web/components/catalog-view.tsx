@@ -6,6 +6,7 @@ import { Folder, GraduationCap, Library, MoreHorizontal, Pencil, Plus, Search, T
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Pager } from '@/components/pager';
+import { Dropdown } from '@/components/ui/dropdown';
 import { TopicSelect } from '@/components/topic-select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,22 +129,18 @@ export function CatalogView({ catalog, onSelect, onReviewTopic }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative">
-          <Folder className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <span className="pointer-events-none absolute top-1/2 left-9 -translate-y-1/2 text-sm font-medium">Chủ đề:</span>
-          <select
-            aria-label="Lọc theo chủ đề"
-            value={filter === null ? '' : String(filter)}
-            onChange={(e) => pick(e.target.value === '' ? null : e.target.value === 'none' ? 'none' : Number(e.target.value))}
-            className={cn('h-11 w-full min-w-56 rounded-xl border bg-card pr-3 pl-[5.25rem] text-sm font-medium sm:w-64', focus)}
-          >
-            <option value="">Tất cả ({totalAll})</option>
-            {topics.topics.map((t) => (
-              <option key={t.id} value={t.id}>{t.name} ({t.count})</option>
-            ))}
-            <option value="none">Chưa phân loại ({topics.unassigned})</option>
-          </select>
-        </div>
+        <Dropdown
+          label="Lọc theo chủ đề"
+          className="sm:w-64"
+          value={filter === null ? '' : String(filter)}
+          onChange={(v) => pick(v === '' ? null : v === 'none' ? 'none' : Number(v))}
+          prefix={<><Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span>Chủ đề:</span></>}
+          options={[
+            { value: '', label: 'Tất cả', hint: String(totalAll) },
+            ...topics.topics.map((t) => ({ value: String(t.id), label: t.name, hint: String(t.count) })),
+            { value: 'none', label: 'Chưa phân loại', hint: String(topics.unassigned) },
+          ]}
+        />
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input value={q} onChange={(e) => onSearch(e.target.value)} maxLength={50} placeholder="Tìm từ, nghĩa, romaji…" aria-label="Tìm trong danh mục" className="h-11 rounded-xl bg-card pl-9" />

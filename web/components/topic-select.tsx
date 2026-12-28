@@ -1,12 +1,12 @@
 'use client';
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Dropdown } from '@/components/ui/dropdown';
 import { Input } from '@/components/ui/input';
 import { useTopics } from '@/lib/topics';
 import { cn } from '@/lib/utils';
-
-const NEW = '__new';
 
 /** Pick a topic, or make one on the spot ("+ Tạo chủ đề mới…"). `null` = no topic. */
 export function TopicSelect({ value, onChange, noneLabel = 'Chưa phân loại', label = 'Chủ đề', className }: { value: number | null; onChange: (id: number | null) => void; noneLabel?: string; label?: string; className?: string }) {
@@ -36,17 +36,17 @@ export function TopicSelect({ value, onChange, noneLabel = 'Chưa phân loại',
       </form>
     );
   return (
-    <select
-      aria-label={label}
-      value={value ?? ''}
-      onChange={(e) => (e.target.value === NEW ? setMaking(true) : onChange(e.target.value === '' ? null : Number(e.target.value)))}
-      className={cn('h-9 max-w-48 rounded-lg border bg-card px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50', className)}
-    >
-      <option value="">{noneLabel}</option>
-      {topics.map((t) => (
-        <option key={t.id} value={t.id}>{t.name}</option>
-      ))}
-      <option value={NEW}>+ Tạo chủ đề mới…</option>
-    </select>
+    <Dropdown
+      label={label}
+      className={cn("h-9 w-48", className)}
+      value={value === null ? "" : String(value)}
+      onChange={(v) => onChange(v === "" ? null : Number(v))}
+      options={[{ value: "", label: noneLabel }, ...topics.map((t) => ({ value: String(t.id), label: t.name }))]}
+      footer={(close) => (
+        <button type="button" onClick={() => (close(), setMaking(true))} className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-primary outline-none hover:bg-muted focus-visible:bg-muted">
+          <Plus className="size-4" aria-hidden /> Tạo chủ đề mới
+        </button>
+      )}
+    />
   );
 }

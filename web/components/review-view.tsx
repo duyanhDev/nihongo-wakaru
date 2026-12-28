@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { ReviewFlow } from '@/components/review-flow';
 import { SignInPrompt } from '@/components/sign-in-prompt';
 import { Button } from '@/components/ui/button';
+import { Dropdown } from '@/components/ui/dropdown';
 import { Input } from '@/components/ui/input';
 import { getJson } from '@/lib/api';
 import { useUser } from '@/lib/auth';
@@ -84,18 +85,17 @@ export function ReviewView({ initialTopic }: { initialTopic: number | null }) {
     <div className="space-y-6">
       <section className="space-y-3">
         <h2 className="font-semibold">1. Chọn nguồn câu hỏi</h2>
-        <select
-          aria-label="Nguồn câu hỏi"
+        <Dropdown
+          label="Nguồn câu hỏi"
+          className="max-w-md"
           value={source === null ? '' : String(source)}
-          onChange={(e) => setSource(e.target.value === '' ? null : e.target.value === 'none' ? 'none' : Number(e.target.value))}
-          className="h-11 w-full max-w-md rounded-xl border bg-card px-3 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <option value="">Tất cả câu ({total})</option>
-          {topics.map((t) => (
-            <option key={t.id} value={t.id}>{t.name} ({t.count})</option>
-          ))}
-          <option value="none">Chưa phân loại ({unassigned})</option>
-        </select>
+          onChange={(v) => setSource(v === '' ? null : v === 'none' ? 'none' : Number(v))}
+          options={[
+            { value: '', label: 'Tất cả câu', hint: String(total) },
+            ...topics.map((t) => ({ value: String(t.id), label: t.name, hint: String(t.count) })),
+            { value: 'none', label: 'Chưa phân loại', hint: String(unassigned) },
+          ]}
+        />
       </section>
 
       <section className="space-y-3">

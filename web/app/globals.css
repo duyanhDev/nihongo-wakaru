@@ -174,3 +174,23 @@
 }
 .seal { transform: rotate(-6deg); animation: stamp 0.32s cubic-bezier(0.3, 0, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .seal { animation: none; } }
+
+/* Login screen: falling sakura petals (positions/timing come from inline CSS variables) */
+@keyframes petal {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: 0.9; }
+  100% { transform: translate3d(var(--drift), 110vh, 0) rotate(var(--spin)); opacity: 0.8; }
+}
+.petal {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--size);
+  height: calc(var(--size) * 0.7);
+  border-radius: 100% 0 100% 0;
+  background: linear-gradient(135deg, #ffc9dd, #ff8fb8);
+  box-shadow: 0 0 6px rgb(255 143 184 / 0.6);
+  animation: petal var(--dur) linear var(--delay) infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) { .petal { display: none; } }
