@@ -36,13 +36,14 @@ export const SAMPLE: ParseResult = {
   items: SAMPLE_ITEMS.map((w, i) => ({ ...w, surface_romaji: ['yukkuri', 'hanashite', 'kudasai'][i] })),
 };
 
-/** `topicId`: file the sentence under that topic (a sentence already in the catalog moves there). Leave it out to keep things as they are. */
-export async function parseSentence(text: string, topicId?: number): Promise<ParseResult> {
+/** `topicId`: file the sentence under that topic (a sentence already in the catalog moves there). Leave it out to keep things as they are.
+ *  `model`: which LLM analyses a new sentence (the server default when left out; ignored for a sentence already in the catalog). */
+export async function parseSentence(text: string, topicId?: number, model?: string): Promise<ParseResult> {
   if (process.env.NEXT_PUBLIC_USE_SAMPLE === '1') return SAMPLE;
   const res = await fetch(`${API}/vocab/parse`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, ...(topicId !== undefined && { topicId }) }),
+    body: JSON.stringify({ text, ...(topicId !== undefined && { topicId }), ...(model && { model }) }),
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(Array.isArray(body?.message) ? body.message[0] : body?.message ?? `Lỗi ${res.status}`);

@@ -20,7 +20,7 @@ export function LoginScreen() {
         ))}
       </div>
       <div className="relative flex max-w-md flex-col items-center gap-4 text-center text-white [text-shadow:0_2px_12px_rgb(0_0_0/0.7)]">
-        <h1 className="text-3xl font-bold sm:text-4xl">Mỗi từ một cánh hoa,<br />nở thành tiếng Nhật</h1>
+        <h1 className="text-3xl font-bold sm:text-4xl">Học từng từ một,<br />mai mốt đi Nhật khỏi chỉ tay gọi món</h1>
         <p className="text-white/80">Đăng nhập để phân tích câu, lưu từ vựng và ôn tập mỗi ngày. Tiến bộ của bạn được giữ lại trên mọi thiết bị.</p>
         <AccountButton />
       </div>

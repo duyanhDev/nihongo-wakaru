@@ -38,7 +38,7 @@ export class VocabService {
    * A sentence this user analysed before comes straight from their catalog: no LLM call, and it carries the latest edits.
    * Guests (no `userId`) are analysed every time and nothing is stored.
    */
-  async parse(text: string, userId?: number, topicId?: number): Promise<ParseResult> {
+  async parse(text: string, userId?: number, topicId?: number, model?: string): Promise<ParseResult> {
     const normalized = normalizeJapanese(text);
     if (userId !== undefined && topicId !== undefined) await this.ownTopic(userId, topicId);
     const known = userId === undefined ? null : await this.known(userId, normalized);
@@ -47,7 +47,7 @@ export class VocabService {
       if (topicId !== undefined) await this.prisma.sentence.updateMany({ where: { userId, sentence: normalized }, data: { topicId } });
       return known;
     }
-    const enriched = await this.llm.analyze(text);
+    const enriched = await this.llm.analyze(text, model);
     const result = {
       translation: enriched.translation,
       items: enriched.items,

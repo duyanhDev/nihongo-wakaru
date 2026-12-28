@@ -3,6 +3,7 @@ import { IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { AddSentenceDto, EditItemDto, EditTranslationDto, MoveDto, RemoveItemDto, SentenceTopicDto, TranslationDto } from './vocab.dto';
+import { llmModels } from './llm.service';
 import { VocabService } from './vocab.service';
 
 class ParseDto {
@@ -13,6 +14,11 @@ class ParseDto {
   @IsOptional()
   @IsInt()
   topicId?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  model?: string;
 }
 
 @Controller('vocab')
@@ -102,6 +108,13 @@ export class VocabController {
   @HttpCode(200)
   @UseGuards(AuthGuard)
   parse(@Req() req: any, @Body() dto: ParseDto) {
-    return this.vocab.parse(dto.text, req.userId, dto.topicId);
+    return this.vocab.parse(dto.text, req.userId, dto.topicId, dto.model);
+  }
+
+  /** Models the analysis screen offers; the first is the default. */
+  @Get('models')
+  @UseGuards(AuthGuard)
+  models() {
+    return { models: llmModels() };
   }
 }

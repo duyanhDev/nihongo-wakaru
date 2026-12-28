@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import { AppShell, type View } from '@/components/app-shell';
 import { TopicSelect } from '@/components/topic-select';
 import { useTopics } from '@/lib/topics';
+import { useModels } from '@/lib/models';
+import { Dropdown } from '@/components/ui/dropdown';
 import { ReviewView } from '@/components/review-view';
 import { CatalogView } from '@/components/catalog-view';
 import { CatalogSheet } from '@/components/catalog-sheet';
@@ -49,6 +51,8 @@ export default function Home() {
   const topics = useTopics();
   const [reviewTopic, setReviewTopic] = useState<number | null>(null); // a topic the Ôn tập menu opens with
   const [topicId, setTopicId] = useState<number | null>(null); // where a newly analysed sentence is filed
+  const models = useModels();
+  const [modelId, setModelId] = useState<string | null>(null); // null = the server default (the first model)
   const saved = useSavedWords();
   const { user, loading: userLoading } = useUser();
   const { mutate } = useSWRConfig();
@@ -64,7 +68,7 @@ export default function Home() {
     setError('');
     setLoading(true);
     try {
-      setResult(await parseSentence(raw.trim(), topic));
+      setResult(await parseSentence(raw.trim(), topic, modelId ?? models[0]?.id));
       catalog.refresh(); // a new sentence joins the catalog
       topics.refresh();
     } catch (err) {
@@ -200,6 +204,12 @@ export default function Home() {
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>Lưu vào chủ đề:</span>
               <TopicSelect value={topicId} onChange={setTopicId} noneLabel="Không chọn" label="Lưu vào chủ đề" />
+              {models.length > 0 && (
+                <>
+                  <span className="sm:ml-4">Model:</span>
+                  <Dropdown label="Model phân tích" className="h-9 w-56 min-w-0" value={modelId ?? models[0].id} onChange={setModelId} options={models.map((m) => ({ value: m.id, label: m.label }))} />
+                </>
+              )}
             </div>
           )}
           {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}

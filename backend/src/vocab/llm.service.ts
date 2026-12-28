@@ -1,4 +1,4 @@
-import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { GoogleGenAI } from '@google/genai';
 import { toHiragana, toRomaji } from 'wanakana';
 import { ParseResult, POS_COLORS, PosColor } from './types';
@@ -41,6 +41,25 @@ Trả về MỘT object JSON có 2 khóa:
 
 Chỉ trả về object JSON thuần, không markdown, không giải thích.`;
 
+export interface LlmModel {
+  id: string;
+  label: string;
+}
+
+// shortcut: the built-in ids are a guess at Google's naming; set LLM_MODELS ("id=Label,id=Label") to the exact ids from AI Studio.
+const BUILTIN_MODELS = 'gemini-3.5-flash-lite=Gemini 3.5 Flash Lite,gemini-3.1-flash-lite=Gemini 3.1 Flash Lite';
+
+/** Models a user may pick; the first is the default. */
+export function llmModels(): LlmModel[] {
+  return (process.env.LLM_MODELS || BUILTIN_MODELS)
+    .split(',')
+    .map((s) => {
+      const [id, ...label] = s.split('=');
+      return { id: id.trim(), label: label.join('=').trim() || id.trim() };
+    })
+    .filter((m) => m.id);
+}
+
 @Injectable()
 export class LlmService {
   private client?: GoogleGenAI;
@@ -53,11 +72,14 @@ export class LlmService {
   }
 
   /** Sends the user's original sentence as-is; the LLM does the splitting, grammar and meaning. */
-  async analyze(sentence: string): Promise<ParseResult> {
+  async analyze(sentence: string, model?: string): Promise<ParseResult> {
+    const models = llmModels();
+    const id = model ?? models[0].id;
+    if (!models.some((m) => m.id === id)) throw new BadRequestException('Model không hợp lệ.');
     let text: string;
     try {
       const res = await this.getClient().models.generateContent({
-        model: process.env.LLM_MODEL || 'gemini-2.5-flash',
+        model: id,
         contents: sentence,
         config: { systemInstruction: SYSTEM_PROMPT, responseMimeType: 'application/json' },
       });

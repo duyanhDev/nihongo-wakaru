@@ -87,6 +87,21 @@ describe('per-user catalog', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
+  it('lets the user pick the model: the first is the default, an unknown one is a 400 with no LLM call', async () => {
+    prisma.sentence.findUnique.mockResolvedValue(null);
+    const list = await api().get('/vocab/models').set('Cookie', cookie(1)).expect(200);
+    expect(list.body.models.length).toBeGreaterThan(1);
+    await api().get('/vocab/models').expect(401);
+    const [first, second] = list.body.models;
+    const send = (model?: string) => api().post('/vocab/parse').set('Cookie', cookie(1)).send({ text: 'Yukkuri hanashite kudasai', model });
+    await send().expect(200);
+    await send(second.id).expect(200);
+    expect(generate.mock.calls.map(([a]: any) => a.model)).toEqual([first.id, second.id]);
+    generate.mockClear();
+    await send('gpt-4').expect(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it('analyses again a sentence stored before `result` existed, and fills it in', async () => {
     prisma.sentence.findUnique.mockResolvedValue({ sentence, translation: 'cũ', result: null });
     await parse();

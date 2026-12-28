@@ -12,7 +12,7 @@ Backend (`cd backend`, serves :3001):
 - `npm run start:dev` — watch mode; `npm run build`; `npm test` (jest, `src/**/*.spec.ts`)
 - Single test: `npx jest japanese-input` or `npx jest -t "<test name>"`
 - `npx prisma migrate deploy` (needs DB), `npm run prisma:generate`
-- Env: see below. Needs `DATABASE_URL`, `DIRECT_URL` (Supabase), `GEMINI_API_KEY`, `LLM_MODEL` (default `gemini-2.5-flash`), `FRONTEND_ORIGIN`, `PORT`.
+- Env: see below. Needs `DATABASE_URL`, `DIRECT_URL` (Supabase), `GEMINI_API_KEY`, `LLM_MODELS` (`id=Label,...`, first = default; replaces the old `LLM_MODEL`), `FRONTEND_ORIGIN`, `PORT`.
 
 Web (`cd web`, serves :3000):
 - `npm run dev`, `npm run build`, `npm run lint` (no test runner)
