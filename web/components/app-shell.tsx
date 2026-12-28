@@ -76,7 +76,10 @@ export function AppShell({ view, onNavigate, savedCount, children }: Props) {
         <AccountButton compact />
       </header>
 
-      <div className="mx-auto max-w-[96rem] px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-12">{children}</div>
+      <div className="mx-auto max-w-[96rem] px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-12">
+        {children}
+        <footer className="mt-12 text-center text-xs text-muted-foreground">Design by IFS</footer>
+      </div>
 
       <nav aria-label="Chính" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-sidebar lg:hidden">
         {NAV.map(({ id, label, short, icon: Icon }) => (
