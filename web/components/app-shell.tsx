@@ -26,7 +26,7 @@ export function AppShell({ view, onNavigate, savedCount, children }: Props) {
   useTheme();
   const [collapsed, setCollapsed] = useState(false);
   return (
-    <div className={cn('min-h-screen transition-[padding] duration-200 motion-reduce:transition-none', collapsed ? 'lg:pl-20' : 'lg:pl-64')}>
+    <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200 motion-reduce:transition-none', collapsed ? 'lg:pl-20' : 'lg:pl-64')}>
       <aside className={cn('fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-sidebar transition-[width] duration-200 motion-reduce:transition-none lg:flex', collapsed ? 'w-20 items-center p-3' : 'w-64 p-5')}>
         <div className={cn('mb-8 flex items-center', collapsed ? 'flex-col gap-3' : 'gap-3')}>
           {/* hanko seal: the only vermilion in the app */}
@@ -76,10 +76,11 @@ export function AppShell({ view, onNavigate, savedCount, children }: Props) {
         <AccountButton compact />
       </header>
 
-      <div className="mx-auto max-w-[96rem] px-4 pt-6 pb-28 sm:px-8 sm:pt-10 lg:pb-12">
-        {children}
-        <footer className="mt-12 text-center text-xs text-muted-foreground">Design by IFS</footer>
-      </div>
+      <div className="mx-auto w-full max-w-[96rem] flex-1 px-4 pt-6 pb-8 sm:px-8 sm:pt-10">{children}</div>
+
+      <footer className="border-t px-4 pt-5 pb-24 text-center text-sm font-semibold tracking-[0.25em] text-pink-600 uppercase dark:text-pink-200 dark:[text-shadow:0_0_12px_rgb(255_143_184/0.9),0_2px_6px_rgb(0_0_0/0.8)] lg:pb-5">
+        Design by <span className="text-foreground dark:text-white">IFS</span>
+      </footer>
 
       <nav aria-label="Chính" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-sidebar lg:hidden">
         {NAV.map(({ id, label, short, icon: Icon }) => (
