@@ -9,6 +9,7 @@ import { useTopics } from '@/lib/topics';
 import { useModels } from '@/lib/models';
 import { Dropdown } from '@/components/ui/dropdown';
 import { ReviewView } from '@/components/review-view';
+import { DialogueView } from '@/components/dialogue-view';
 import { CatalogView } from '@/components/catalog-view';
 import { CatalogSheet } from '@/components/catalog-sheet';
 import { AccountSettings } from '@/components/account-settings';
@@ -32,6 +33,7 @@ const TITLES: Record<View, [string, string]> = {
   catalog: ['Danh mục từ vựng', 'Các câu bạn đã phân tích, mới nhất trước.'],
   saved: ['Từ vựng đã lưu', 'Ôn lại bằng danh sách, flashcard hoặc trắc nghiệm.'],
   review: ['Ôn tập', 'Chọn câu theo chủ đề và làm bài trắc nghiệm 4 đáp án.'],
+  dialogue: ['Hội thoại', 'Luyện giao tiếp tiếng Nhật qua các câu của một chủ đề.'],
   settings: ['Cài đặt', 'Tuỳ chỉnh giao diện.'],
 };
 
@@ -222,6 +224,7 @@ export default function Home() {
       )}
       {view === 'saved' && <SavedView />}
       {view === 'review' && <ReviewView key={reviewTopic ?? 'all'} initialTopic={reviewTopic} />}
+      {view === 'dialogue' && <DialogueView onReordered={() => catalog.refresh()} />}
       {view === 'settings' && <Settings />}
 
       {view === 'catalog' && <CatalogView catalog={catalog} onSelect={openEntry} onReviewTopic={(id) => (setReviewTopic(id), setView('review'))} />}

@@ -336,12 +336,65 @@ describe('per-user catalog', () => {
 
     it('needs a session, and lists only this user\'s topics with their counts', async () => {
       await api().get('/vocab/topics').expect(401);
-      prisma.topic.findMany.mockResolvedValue([{ id: 4, name: 'Chào hỏi', _count: { sentences: 3 } }]);
+      prisma.topic.findMany.mockResolvedValue([{ id: 4, name: 'Chào hỏi', dialogueCast: null, _count: { sentences: 3 } }]);
       prisma.sentence.count.mockResolvedValue(2);
       const res = await as(1)(api().get('/vocab/topics')).expect(200);
-      expect(res.body).toEqual({ topics: [{ id: 4, name: 'Chào hỏi', count: 3 }], unassigned: 2 });
+      expect(res.body).toEqual({ topics: [{ id: 4, name: 'Chào hỏi', count: 3, cast: null }], unassigned: 2 });
       expect(prisma.topic.findMany.mock.calls[0][0].where).toEqual({ userId: 1 });
       expect(prisma.sentence.count).toHaveBeenCalledWith({ where: { userId: 1, topicId: null } });
+    });
+
+    it('casts a topic with the LLM: one call, saved for this user; a foreign topic is 404, under 2 lines is 400, a bad answer is 502', async () => {
+      const post = () => as(1)(api().post('/vocab/topics/9/cast'));
+      await post().expect(404); // not this user's topic
+      expect(generate).not.toHaveBeenCalled();
+      prisma.topic.findFirst.mockResolvedValue({ id: 9 });
+      prisma.topic.updateMany.mockResolvedValue({ count: 1 });
+      prisma.sentence.findMany.mockResolvedValue([{ id: 11, sentence: 'a', translation: 'x' }]);
+      await post().expect(400);
+      prisma.sentence.findMany.mockResolvedValue([{ id: 11, sentence: 'a', translation: 'x' }, { id: 12, sentence: 'b', translation: 'y' }]);
+      const speakers = [{ name: 'Haru', emoji: '🧑' }, { name: 'Lan', emoji: '👩' }];
+      generate.mockResolvedValueOnce({ text: JSON.stringify({ speakers, speaker_of: [0, 1] }) });
+      const res = await post().expect(200);
+      expect(res.body).toEqual({ speakers, by: { 11: 0, 12: 1 }, reordered: false });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(prisma.sentence.update).not.toHaveBeenCalled(); // no ?reorder: the user's order stays
+      expect(prisma.sentence.findMany.mock.calls[1][0].where).toEqual({ userId: 1, topicId: 9 });
+      expect(prisma.topic.updateMany).toHaveBeenCalledWith({ where: { id: 9, userId: 1 }, data: { dialogueCast: { speakers, by: { 11: 0, 12: 1 } } } });
+      generate.mockResolvedValueOnce({ text: JSON.stringify({ speakers, speaker_of: [0] }) }); // one number short
+      await post().expect(502);
+    });
+
+    it('casts and puts the lines in the right order when asked: lines swap places, other rows stay', async () => {
+      prisma.topic.findFirst.mockResolvedValue({ id: 9 });
+      prisma.topic.updateMany.mockResolvedValue({ count: 1 });
+      prisma.sentence.findMany.mockResolvedValue([
+        { id: 11, sentence: 'a', translation: 'x', position: 100 },
+        { id: 12, sentence: 'b', translation: 'y', position: 200 },
+        { id: 13, sentence: 'c', translation: 'z', position: 300 },
+      ]);
+      const speakers = [{ name: 'Haru', emoji: '🧑' }];
+      const post = () => as(1)(api().post('/vocab/topics/9/cast?reorder=1'));
+      generate.mockResolvedValueOnce({ text: JSON.stringify({ speakers, speaker_of: [0, 0, 0], order: [3, 1, 2] }) });
+      const res = await post().expect(200);
+      expect(res.body.reordered).toBe(true);
+      // 13 now first, so it takes the first slot (100), 11 the second (200), 12 the third (300); no row of another topic is touched.
+      expect(prisma.sentence.update.mock.calls.map(([a]: any) => [a.where.id, a.data.position])).toEqual([[13, 100], [11, 200], [12, 300]]);
+      prisma.sentence.update.mockClear();
+      generate.mockResolvedValueOnce({ text: JSON.stringify({ speakers, speaker_of: [0, 0, 0], order: [1, 1, 2] }) }); // not a permutation
+      expect((await post().expect(200)).body.reordered).toBe(false);
+      expect(prisma.sentence.update).not.toHaveBeenCalled();
+    });
+
+    it('saves a hand-edited cast for the own topic only, and refuses a malformed one', async () => {
+      prisma.topic.updateMany.mockResolvedValue({ count: 1 });
+      const put = (body: object) => as(1)(api().put('/vocab/topics/9/cast').send(body));
+      const cast = { speakers: [{ name: ' Mai ', emoji: '👩' }], by: { 11: 0 } };
+      await put(cast).expect(200);
+      expect(prisma.topic.updateMany).toHaveBeenLastCalledWith({ where: { id: 9, userId: 1 }, data: { dialogueCast: { speakers: [{ name: 'Mai', emoji: '👩' }], by: { 11: 0 } } } });
+      await put({ speakers: [] }).expect(400);
+      prisma.topic.updateMany.mockResolvedValueOnce({ count: 0 });
+      await put(cast).expect(404);
     });
 
     it('creates with a cleaned name; a duplicate is 409, the 51st is 400, an empty name is 400', async () => {

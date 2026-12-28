@@ -1,6 +1,7 @@
 import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { GoogleGenAI } from '@google/genai';
 import { toHiragana, toRomaji } from 'wanakana';
+import { Cast, cleanCast } from './cast';
 import { ParseResult, POS_COLORS, PosColor } from './types';
 
 export const SYSTEM_PROMPT = `Bạn là giáo viên tiếng Nhật cho người Việt mới học.
@@ -60,6 +61,18 @@ export function llmModels(): LlmModel[] {
     .filter((m) => m.id);
 }
 
+const CAST_PROMPT = `Bạn nhận một đoạn hội thoại tiếng Nhật. Mỗi dòng có dạng "số thứ tự | tiếng Nhật | nghĩa tiếng Việt", theo đúng thứ tự lời thoại.
+Hãy phân vai: chọn 2 đến 3 nhân vật (tối đa 4) và cho biết mỗi dòng do ai nói.
+- Tên ngắn, dễ nhớ, phong cách Nhật xen Việt (ví dụ Haru, Lan, Kaito). Nếu trong lời thoại có tên người thì dùng lại tên đó.
+- Mỗi nhân vật có một emoji hợp với họ. Câu hỏi và câu trả lời nên do những người khác nhau nói.
+Trả về object JSON thuần, không markdown: {"speakers":[{"name":"...","emoji":"..."}],"speaker_of":[0,1,...]}
+"speaker_of" có đúng một số cho mỗi dòng, theo thứ tự, là chỉ số trong "speakers" (bắt đầu từ 0).`;
+
+const REORDER_PROMPT = `
+Các dòng có thể đang bị xếp sai thứ tự. Hãy thêm vào JSON trường "order": thứ tự ĐÚNG của đoạn hội thoại, là danh sách số thứ tự dòng (bắt đầu từ 1), mỗi dòng xuất hiện đúng một lần.
+Đoạn hội thoại mở đầu bằng lời chào hoặc mở lời, câu hỏi đứng trước câu trả lời, và kết thúc bằng lời cảm ơn hoặc tạm biệt.
+"speaker_of" vẫn theo số thứ tự dòng GỐC như đã gửi, không theo "order".`;
+
 @Injectable()
 export class LlmService {
   private client?: GoogleGenAI;
@@ -73,22 +86,41 @@ export class LlmService {
 
   /** Sends the user's original sentence as-is; the LLM does the splitting, grammar and meaning. */
   async analyze(sentence: string, model?: string): Promise<ParseResult> {
+    return this.toResult(this.parse(await this.ask(sentence, SYSTEM_PROMPT, model)));
+  }
+
+  /**
+   * Casts a dialogue: who speaks each line and what the speakers are called. With `reorder` it also says the right order of the lines
+   * (sentence ids), or null when the answer is not a valid ordering; the cast is kept either way.
+   */
+  async cast(lines: { id: number; sentence: string; translation: string }[], reorder = false, model?: string): Promise<{ cast: Cast; order: number[] | null }> {
+    const text = await this.ask(lines.map((l, i) => `${i + 1} | ${l.sentence} | ${l.translation}`).join('\n'), reorder ? CAST_PROMPT + REORDER_PROMPT : CAST_PROMPT, model);
+    try {
+      const obj = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? '');
+      if (!Array.isArray(obj.speaker_of) || obj.speaker_of.length !== lines.length) throw new Error('speaker_of');
+      const cast = cleanCast({ speakers: obj.speakers, by: Object.fromEntries(lines.map((l, i) => [l.id, obj.speaker_of[i]])) });
+      return { cast, order: reorder ? this.order(obj.order, lines) : null };
+    } catch {
+      throw new BadGatewayException('LLM trả về phân vai không hợp lệ.');
+    }
+  }
+
+  private order(raw: unknown, lines: { id: number }[]): number[] | null {
+    if (!Array.isArray(raw) || raw.length !== lines.length || new Set(raw).size !== raw.length) return null;
+    return raw.every((n) => Number.isInteger(n) && n >= 1 && n <= lines.length) ? raw.map((n) => lines[n - 1].id) : null;
+  }
+
+  private async ask(contents: string, systemInstruction: string, model?: string): Promise<string> {
     const models = llmModels();
     const id = model ?? models[0].id;
     if (!models.some((m) => m.id === id)) throw new BadRequestException('Model không hợp lệ.');
-    let text: string;
     try {
-      const res = await this.getClient().models.generateContent({
-        model: id,
-        contents: sentence,
-        config: { systemInstruction: SYSTEM_PROMPT, responseMimeType: 'application/json' },
-      });
-      text = res.text ?? '';
+      const res = await this.getClient().models.generateContent({ model: id, contents, config: { systemInstruction, responseMimeType: 'application/json' } });
+      return res.text ?? '';
     } catch (e) {
       if (e instanceof ServiceUnavailableException) throw e;
       throw new BadGatewayException(`Lỗi khi gọi LLM: ${(e as Error).message}`);
     }
-    return this.toResult(this.parse(text));
   }
 
   private parse(text: string): { translation?: unknown; words: any[] } {

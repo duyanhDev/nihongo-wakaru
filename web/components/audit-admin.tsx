@@ -42,6 +42,7 @@ const ACTIONS: Record<string, string> = {
   topic_add: 'Thêm chủ đề',
   topic_edit: 'Đổi tên chủ đề',
   topic_remove: 'Xoá chủ đề',
+  topic_cast: 'Phân vai hội thoại',
   sentence_topic: 'Chuyển câu sang chủ đề',
 };
 

@@ -3,10 +3,16 @@ import useSWR from 'swr';
 import { api, getJson } from '@/lib/api';
 import { useUser } from '@/lib/auth';
 
+/** Who speaks in the Hội thoại view; `by` maps a sentence id to an index into `speakers`. */
+export interface Cast {
+  speakers: { name: string; emoji: string }[];
+  by: Record<string, number>;
+}
 export interface Topic {
   id: number;
   name: string;
   count: number;
+  cast: Cast | null;
 }
 interface TopicList {
   topics: Topic[];
@@ -35,6 +41,16 @@ export function useTopics() {
     },
     async rename(id: number, name: string) {
       await api('PATCH', `${KEY}/${id}`, { name });
+      await mutate();
+    },
+    /** The LLM decides who speaks each line and names the speakers (one request); saved on the topic. `reorder` also puts the lines in the right order; resolves to whether it did. Throws with a Vietnamese message. */
+    async castWithAi(id: number, reorder = false) {
+      const r = await api<{ reordered: boolean }>('POST', `${KEY}/${id}/cast${reorder ? '?reorder=1' : ''}`);
+      await mutate();
+      return r.reordered;
+    },
+    async saveCast(id: number, cast: Cast) {
+      await api('PUT', `${KEY}/${id}/cast`, cast);
       await mutate();
     },
     /** The topic's sentences stay, as "Chưa phân loại". */

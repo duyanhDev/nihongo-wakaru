@@ -1,10 +1,13 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
+import { cleanCast } from './cast';
+import { LlmService } from './llm.service';
 import { TopicDto } from './vocab.dto';
 
 const MAX_TOPICS = 50;
+const MAX_CAST_LINES = 60; // a dialogue longer than this is not one
 
 /** A user's own topics. userId always comes from the session, so nobody can touch another user's topics. */
 @Controller('vocab/topics')
@@ -13,6 +16,7 @@ export class TopicsController {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private llm: LlmService,
   ) {}
 
   /** Topics with their sentence counts, plus how many sentences have no topic. */
@@ -22,11 +26,11 @@ export class TopicsController {
       this.prisma.topic.findMany({
         where: { userId: req.userId },
         orderBy: [{ position: 'asc' }, { id: 'asc' }],
-        select: { id: true, name: true, _count: { select: { sentences: true } } },
+        select: { id: true, name: true, dialogueCast: true, _count: { select: { sentences: true } } },
       }),
       this.prisma.sentence.count({ where: { userId: req.userId, topicId: null } }),
     ]);
-    return { topics: rows.map((t) => ({ id: t.id, name: t.name, count: t._count.sentences })), unassigned };
+    return { topics: rows.map((t) => ({ id: t.id, name: t.name, count: t._count.sentences, cast: t.dialogueCast })), unassigned };
   }
 
   @Post()
@@ -56,6 +60,40 @@ export class TopicsController {
     }
     this.audit.log(req, 'topic_edit', { target: `topic:${id}`, detail: { name } });
     return { id, name };
+  }
+
+  /** Asks the LLM who speaks each line of this topic (its sentences in the user's order) and saves the answer. `?reorder=1` also puts the lines in the right order. */
+  @Post(':id/cast')
+  @HttpCode(200)
+  async castWithAi(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Query('reorder') reorder?: string) {
+    const own = await this.prisma.topic.findFirst({ where: { id, userId: req.userId }, select: { id: true } });
+    if (!own) throw new NotFoundException('Không tìm thấy chủ đề.');
+    const lines = await this.prisma.sentence.findMany({
+      where: { userId: req.userId, topicId: id },
+      orderBy: [{ position: 'asc' }, { id: 'desc' }],
+      take: MAX_CAST_LINES,
+      select: { id: true, sentence: true, translation: true, position: true },
+    });
+    if (lines.length < 2) throw new BadRequestException('Chủ đề cần ít nhất 2 câu để phân vai.');
+    const { cast, order } = await this.llm.cast(lines, reorder === '1');
+    await this.prisma.topic.updateMany({ where: { id, userId: req.userId }, data: { dialogueCast: cast as any } });
+    if (order) {
+      // The lines keep the positions they already occupy; only which line sits where changes, so other topics' places are untouched.
+      const at = new Map(lines.map((l) => [l.id, l.position]));
+      const moves = order.map((sid, i) => ({ sid, position: lines[i].position })).filter((m) => at.get(m.sid) !== m.position);
+      await this.prisma.$transaction(moves.map((m) => this.prisma.sentence.update({ where: { id: m.sid }, data: { position: m.position } })));
+    }
+    this.audit.log(req, 'topic_cast', { target: `topic:${id}`, detail: { reorder: reorder === '1', reordered: !!order } });
+    return { ...cast, reordered: !!order };
+  }
+
+  /** The user edits the speakers' names or emoji by hand. */
+  @Put(':id/cast')
+  async saveCast(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() body: any) {
+    const cast = cleanCast(body);
+    const { count } = await this.prisma.topic.updateMany({ where: { id, userId: req.userId }, data: { dialogueCast: cast as any } });
+    if (!count) throw new NotFoundException('Không tìm thấy chủ đề.');
+    return cast;
   }
 
   /** The sentences stay (as Chưa phân loại) unless `withSentences=1`. */

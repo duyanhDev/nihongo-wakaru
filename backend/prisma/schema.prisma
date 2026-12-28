@@ -118,6 +118,8 @@ model Topic {
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
   position  Int        @default(0)
+  /// Who speaks in the Hội thoại view: { speakers: [{ name, emoji }], by: { [sentenceId]: speaker index } }
+  dialogueCast Json?   @map("dialogue_cast")
   createdAt DateTime   @default(now()) @map("created_at")
   sentences Sentence[]
 
