@@ -12,6 +12,8 @@ export interface VocabItem {
   part_of_speech_color: PosColor;
   grammar_note: string;
   example?: string;
+  example_kana?: string; // the example in hiragana only (absent on older words)
+  example_romaji?: string; // Hepburn romaji of the example (absent on older words)
   example_vi?: string;
 }
 

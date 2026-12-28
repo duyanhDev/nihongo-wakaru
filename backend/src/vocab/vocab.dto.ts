@@ -14,6 +14,8 @@ export class VocabItemDto {
   @IsIn(POS_COLORS) part_of_speech_color: PosColor;
   @IsOptional() @IsString() @MaxLength(1000) grammar_note: string;
   @IsOptional() @IsString() @MaxLength(300) example: string;
+  @IsOptional() @IsString() @MaxLength(400) example_kana?: string;
+  @IsOptional() @IsString() @MaxLength(400) example_romaji?: string;
   @IsOptional() @IsString() @MaxLength(500) example_vi: string;
 }
 

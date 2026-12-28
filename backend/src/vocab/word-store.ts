@@ -19,10 +19,22 @@ export const wordCols = (w: VocabItem) => ({
   grammarNote: w.grammar_note,
 });
 
-/** The shared `words` row: created on first sight, never overwritten here (that is `editWord`). A row from before `data` existed gets it filled in. */
+/**
+ * A stored word from before the example had its reading keeps its own text, but takes the whole example (kanji, hiragana, romaji, meaning)
+ * from a fresh analysis, so the four always belong together. Returns `stored` itself when there is nothing to add.
+ */
+export function fillExample(stored: VocabItem, fresh: VocabItem): VocabItem {
+  if (stored.example_kana || !fresh.example_kana) return stored;
+  const { example, example_kana, example_romaji, example_vi } = fresh;
+  return { ...stored, example, example_kana, example_romaji, example_vi };
+}
+
+/** The shared `words` row: created on first sight, otherwise only filled in (`data` missing, or the example's reading missing); edits are `editWord`. */
 export async function ensureWord(prisma: PrismaService, w: VocabItem) {
   const row = await prisma.word.upsert({ where: wordWhere(w), create: { ...wordCols(w), data: json(w) }, update: {} });
-  if (row.data === null) await prisma.word.update({ where: { id: row.id }, data: { data: json(w) } });
+  const stored = row.data as unknown as VocabItem | null;
+  const data = stored ? fillExample(stored, w) : w;
+  if (data !== stored) await prisma.word.update({ where: { id: row.id }, data: { data: json(data) } });
   return row;
 }
 

@@ -70,6 +70,27 @@ export function Flashcards({ words, onRestart }: { words: VocabItem[]; onRestart
             {w.example && (
               <p className="mt-2 text-center text-sm">
                 <span lang="ja" className="font-jp font-bold">{w.example}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Nghe câu ví dụ"
+                  onClick={(e) => {
+                    e.stopPropagation(); // the card is a flip button
+                    speak(w.example!);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      speak(w.example!);
+                    }
+                  }}
+                  className="ml-1 inline-flex rounded-md p-1 align-middle text-muted-foreground hover:text-foreground"
+                >
+                  <Volume2 className="size-4" />
+                </span>
+                {w.example_kana && <span lang="ja" className="font-jp block text-muted-foreground">{w.example_kana}</span>}
+                {w.example_romaji && <span className="block italic text-muted-foreground">{w.example_romaji}</span>}
                 <span className="block text-muted-foreground">{w.example_vi}</span>
               </p>
             )}

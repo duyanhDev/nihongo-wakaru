@@ -46,6 +46,8 @@ export function WordEditDialog({ word, colors, onSave, onClose, places }: Props)
     meaning_vi: word.meaning_vi,
     grammar_note: word.grammar_note,
     example: word.example ?? '',
+    example_kana: word.example_kana ?? '',
+    example_romaji: word.example_romaji ?? '',
     example_vi: word.example_vi ?? '',
   });
   const bind = (k: keyof typeof v) => ({ value: v[k], onChange: (e: { target: { value: string } }) => setV((s) => ({ ...s, [k]: e.target.value })) });
@@ -73,6 +75,8 @@ export function WordEditDialog({ word, colors, onSave, onClose, places }: Props)
                 meaning_vi: v.meaning_vi.trim(),
                 grammar_note: v.grammar_note.trim(),
                 example: v.example.trim(),
+                example_kana: v.example_kana.trim(),
+                example_romaji: v.example_romaji.trim(),
                 example_vi: v.example_vi.trim(),
               }, adding ? at : undefined);
             }}
@@ -111,6 +115,8 @@ export function WordEditDialog({ word, colors, onSave, onClose, places }: Props)
               <Field label="Nghĩa"><input required className={field} {...bind('meaning_vi')} /></Field>
               <Field label="Giải thích (dạng chia, ngữ pháp)" className="sm:col-span-2"><textarea rows={3} className={cn(field, 'h-auto py-1.5')} {...bind('grammar_note')} /></Field>
               <Field label="Câu ví dụ (tiếng Nhật)"><input lang="ja" className={cn(field, 'font-jp')} placeholder="例: 友達と話す。" {...bind('example')} /></Field>
+              <Field label="Cách đọc câu ví dụ (hiragana)"><input lang="ja" className={cn(field, 'font-jp')} placeholder="例: ともだちとはなす。" {...bind('example_kana')} /></Field>
+              <Field label="Romaji câu ví dụ"><input className={field} placeholder="ví dụ: tomodachi to hanasu" {...bind('example_romaji')} /></Field>
               <Field label="Nghĩa của câu ví dụ"><input className={field} {...bind('example_vi')} /></Field>
             </div>
 

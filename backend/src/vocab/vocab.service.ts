@@ -13,6 +13,7 @@ import { LlmService } from "./llm.service";
 import { ParseResult, VocabItem } from "./types";
 import {
   ensureWord,
+  fillExample,
   json,
   wordCols,
   wordItem,
@@ -353,7 +354,10 @@ export class VocabService {
       const byKey = new Map(
         rows.map((r) => [wordKey(wordItem(r)), wordItem(r)]),
       );
-      return items.map((w) => byKey.get(wordKey(w)) ?? w);
+      return items.map((w) => {
+        const stored = byKey.get(wordKey(w));
+        return stored ? fillExample(stored, w) : w;
+      });
     } catch (e) {
       this.log.warn(`Không đọc được bản sửa từ vựng: ${(e as Error).message}`);
       return items;

@@ -14,6 +14,8 @@ export interface VocabItem {
   part_of_speech_color: PosColor;
   grammar_note: string;
   example: string; // short Japanese sentence using the dictionary form
+  example_kana?: string; // the same sentence in hiragana only, so a learner can read the kanji along; absent on older words
+  example_romaji?: string; // Hepburn romaji of the example, particles as pronounced (を=o, は=wa); absent on older words
   example_vi: string;
 }
 

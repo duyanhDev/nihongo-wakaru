@@ -34,7 +34,9 @@ Trả về MỘT object JSON có 2 khóa:
 - "grammar_note": 1 câu tiếng Việt dễ hiểu. Nếu surface là biến thể chia của dictionary_form, nói rõ
   nó là dạng gì (vd "Dạng て của 'hanasu', nối với 'kudasai' thành câu nhờ vả lịch sự").
   Nếu không chia, nói ngắn vai trò của cụm trong câu.
-- "example": 1 câu ví dụ ngắn (trình độ N5-N4) bằng tiếng Nhật, dùng đúng DẠNG TỪ ĐIỂN của từ (vd "友達と話す。").
+- "example": 1 câu ví dụ ngắn (trình độ N5-N4) bằng tiếng Nhật, dùng đúng DẠNG TỪ ĐIỂN của từ (vd "友達と話す。"). Viết bằng KANJI như người Nhật vẫn viết (từ có kanji thì dùng kanji, KHÔNG viết toàn hiragana) để người học làm quen mặt chữ.
+- "example_kana": đúng câu "example" đó nhưng viết TOÀN BỘ bằng hiragana (katakana giữ katakana), có dấu câu, để người học đọc theo (vd "ともだちとはなす。").
+- "example_romaji": câu "example" viết bằng romaji Hepburn, tách từ bằng dấu cách, trợ từ đọc đúng như phát âm (は=wa, を=o, へ=e), vd "mizu o kudasai".
 - "example_vi": nghĩa tiếng Việt của câu ví dụ đó.
 
 Chỉ trả về object JSON thuần, không markdown, không giải thích.`;
@@ -96,6 +98,8 @@ export class LlmService {
           part_of_speech_color: color,
           grammar_note: String(l.grammar_note ?? ''),
           example: String(l.example ?? ''),
+          example_kana: String(l.example_kana ?? ''),
+          example_romaji: String(l.example_romaji ?? ''),
           example_vi: String(l.example_vi ?? ''),
         };
       });

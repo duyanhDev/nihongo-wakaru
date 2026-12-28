@@ -179,6 +179,9 @@ function WordCard({ word: w, onSave, onRemove, canEdit }: { word: VocabItem; onS
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const saved = isSaved(w);
+
+  console.log("check", w);
+
   return (
     <article className="pos-tint @container relative flex w-full min-w-0 flex-1 flex-col gap-3 rounded-2xl border p-3 @[16rem]:p-4">
       <div className="flex justify-end gap-1.5 @[16rem]:absolute @[16rem]:top-3 @[16rem]:right-3">
@@ -206,44 +209,53 @@ function WordCard({ word: w, onSave, onRemove, canEdit }: { word: VocabItem; onS
       <span className="pos-solid w-fit rounded-full px-3 py-0.5 text-xs font-semibold">{w.part_of_speech}</span>
       <div className="space-y-2 border-t pt-3" style={{ borderColor: 'color-mix(in oklab, var(--c) 25%, transparent)' } as CSSProperties}>
         {/* cards are edited in a dialog: the card is too narrow for all the fields */}
-          <>
-            <div className="flex flex-wrap items-start justify-between gap-x-2">
-              <div className="text-base font-semibold @[16rem]:text-lg">{w.meaning_vi}</div>
-              {canEdit && (
-                <div className="flex shrink-0 gap-0.5">
-                  <button onClick={() => setEditing(true)} className={textBtn}>
-                    <Pencil className="size-3" /> Sửa
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-x-2">
+            <div className="text-base font-semibold @[16rem]:text-lg">{w.meaning_vi}</div>
+            {canEdit && (
+              <div className="flex shrink-0 gap-0.5">
+                <button onClick={() => setEditing(true)} className={textBtn}>
+                  <Pencil className="size-3" /> Sửa
+                </button>
+                {onRemove && (
+                  <button onClick={() => setRemoving(true)} className={cn(textBtn, 'hover:text-destructive')}>
+                    <Trash2 className="size-3" /> Xoá
                   </button>
-                  {onRemove && (
-                    <button onClick={() => setRemoving(true)} className={cn(textBtn, 'hover:text-destructive')}>
-                      <Trash2 className="size-3" /> Xoá
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-            {w.grammar_note && <p className="text-sm leading-snug text-muted-foreground">{w.grammar_note}</p>}
-            {w.dictionary_form !== w.surface && (
-              <p className="text-xs text-muted-foreground">
-                Dạng gốc: <span lang="ja" className="font-jp font-bold text-foreground">{w.dictionary_form}</span>
-              </p>
-            )}
-            <div className="rounded-xl bg-background/60 p-3">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-xs font-semibold text-muted-foreground">Ví dụ</span>
+                )}
               </div>
-              {w.example ? (
-                <>
-                  <button onClick={() => speak(w.example!)} lang="ja" className="font-jp text-left text-base font-bold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Nghe câu ví dụ">
-                    {w.example}
-                  </button>
-                  {w.example_vi && <p className="text-sm text-muted-foreground">{w.example_vi}</p>}
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">Chưa có ví dụ.{canEdit && ' Bấm Sửa ở trên để thêm.'}</p>
+            )}
+          </div>
+          {w.grammar_note && <p className="text-sm leading-snug text-muted-foreground">{w.grammar_note}</p>}
+          {w.dictionary_form !== w.surface && (
+            <p className="text-xs text-muted-foreground">
+              Dạng gốc: <span lang="ja" className="font-jp font-bold text-foreground">{w.dictionary_form}</span>
+            </p>
+          )}
+          <div className="rounded-xl bg-background/60 p-3">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-xs font-semibold text-muted-foreground">Ví dụ</span>
+
+              {w.example && (
+                <button onClick={() => speak(w.example!)} aria-label="Nghe câu ví dụ" className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                  <Volume2 className="size-4" />
+                </button>
               )}
             </div>
-          </>
+
+            {w.example ? (
+              <>
+                <button onClick={() => speak(w.example!)} lang="ja" className="font-jp text-left text-base font-bold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50" aria-label="Nghe câu ví dụ">
+                  {w.example}
+                </button>
+                {/* {w.example_kana && <p lang="ja" className="font-jp text-sm text-muted-foreground">{w.example_kana}</p>} */}
+                {w.example_romaji && <p className="text-xl text-amber-500 italic ">{w.example_romaji}</p>}
+                {w.example_vi && <p className="text-sm text-muted-foreground">{w.example_vi}</p>}
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Chưa có ví dụ.{canEdit && ' Bấm Sửa ở trên để thêm.'}</p>
+            )}
+          </div>
+        </>
       </div>
       {editing && (
         <WordEditDialog
