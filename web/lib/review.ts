@@ -68,6 +68,7 @@ export function buildQuestions(units: Unit[], pool: Unit[], mode: Mode): Questio
     }
     if (wrong.length < MIN_CHOICES - 1) continue;
     const options = shuffle([right, ...wrong]);
+    if (options.some((o) => !o.sub)) for (const o of options) delete o.sub; // a reading on only some choices would point at the answer
     out.push({ unit, prompt: side(unit, asks), asks, options, answer: options.indexOf(right) });
   }
   return shuffle(out);

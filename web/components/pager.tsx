@@ -10,8 +10,8 @@ function pages(page: number, count: number): (number | null)[] {
 const btn = 'inline-flex h-9 min-w-9 items-center justify-center rounded-lg border bg-card px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50';
 
 /** Numbered pages with Trước/Sau. Renders nothing when there is a single page. */
-export function Pager({ page, count, onPage, disabled }: { page: number; count: number; onPage: (p: number) => void; disabled?: boolean }) {
-  if (count <= 1) return null;
+export function Pager({ page, count, onPage, disabled, always }: { page: number; count: number; onPage: (p: number) => void; disabled?: boolean; always?: boolean }) {
+  if (count <= 1 && !always) return null;
   return (
     <nav aria-label="Phân trang" className="flex flex-wrap items-center justify-center gap-1">
       <button className={btn} aria-label="Trang trước" disabled={disabled || page <= 1} onClick={() => onPage(page - 1)}>

@@ -4,6 +4,9 @@ import { Library, Monitor, Moon, Sparkles, Sun } from 'lucide-react';
 import { useSWRConfig } from 'swr';
 import { toast } from 'sonner';
 import { AppShell, type View } from '@/components/app-shell';
+import { TopicSelect } from '@/components/topic-select';
+import { useTopics } from '@/lib/topics';
+import { ReviewView } from '@/components/review-view';
 import { CatalogView } from '@/components/catalog-view';
 import { CatalogSheet } from '@/components/catalog-sheet';
 import { AccountSettings } from '@/components/account-settings';
@@ -26,6 +29,7 @@ const TITLES: Record<View, [string, string]> = {
   analyze: ['Học tiếng Nhật theo từng từ', 'Hiểu từng từ, nắm vững từng câu.'],
   catalog: ['Danh mục từ vựng', 'Các câu bạn đã phân tích, mới nhất trước.'],
   saved: ['Từ vựng đã lưu', 'Ôn lại bằng danh sách, flashcard hoặc trắc nghiệm.'],
+  review: ['Ôn tập', 'Chọn câu theo chủ đề và làm bài trắc nghiệm 4 đáp án.'],
   settings: ['Cài đặt', 'Tuỳ chỉnh giao diện.'],
 };
 
@@ -42,6 +46,9 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const catalog = useCatalog();
+  const topics = useTopics();
+  const [reviewTopic, setReviewTopic] = useState<number | null>(null); // a topic the Ôn tập menu opens with
+  const [topicId, setTopicId] = useState<number | null>(null); // where a newly analysed sentence is filed
   const saved = useSavedWords();
   const { user, loading: userLoading } = useUser();
   const { mutate } = useSWRConfig();
@@ -49,16 +56,17 @@ export default function Home() {
 
   function analyze(e: React.FormEvent) {
     e.preventDefault();
-    return run(text);
+    return run(text, topicId ?? undefined);
   }
 
   // The server answers a sentence anyone analysed before straight from the catalog, so repeats cost no LLM call.
-  async function run(raw: string) {
+  async function run(raw: string, topic?: number) {
     setError('');
     setLoading(true);
     try {
-      setResult(await parseSentence(raw.trim()));
+      setResult(await parseSentence(raw.trim(), topic));
       catalog.refresh(); // a new sentence joins the catalog
+      topics.refresh();
     } catch (err) {
       setResult(null);
       setError((err as Error).message);
@@ -152,7 +160,7 @@ export default function Home() {
   }
 
   return (
-    <AppShell view={view} savedCount={saved.words.length} onNavigate={setView}>
+    <AppShell view={view} savedCount={saved.words.length} onNavigate={(v) => (setReviewTopic(null), setView(v))}>
       <header className="mb-6 flex items-start justify-between gap-4">
         <div className="border-l-4 border-primary/50 pl-4">
           <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
@@ -184,6 +192,12 @@ export default function Home() {
               <Sparkles /> {loading ? 'Đang phân tích…' : 'Phân tích'}
             </Button>
           </form>
+          {user && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>Lưu vào chủ đề:</span>
+              <TopicSelect value={topicId} onChange={setTopicId} noneLabel="Không chọn" label="Lưu vào chủ đề" />
+            </div>
+          )}
           {error && <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
           {result ? (
             <VocabDiagram result={result} onTranslation={editTranslation} onWord={editWord} onRemoveWord={removeWord} onAddWord={addWord} canEdit={canEdit(user)} />
@@ -193,9 +207,10 @@ export default function Home() {
         </div>
       )}
       {view === 'saved' && <SavedView />}
+      {view === 'review' && <ReviewView key={reviewTopic ?? 'all'} initialTopic={reviewTopic} />}
       {view === 'settings' && <Settings />}
 
-      {view === 'catalog' && (user ? <CatalogView catalog={catalog} onSelect={openEntry} /> : userLoading ? null : <SignInPrompt what="danh mục từ vựng" />)}
+      {view === 'catalog' && (user ? <CatalogView catalog={catalog} onSelect={openEntry} onReviewTopic={(id) => (setReviewTopic(id), setView('review'))} /> : userLoading ? null : <SignInPrompt what="danh mục từ vựng" />)}
 
       {user && <CatalogSheet open={catalogOpen} onOpenChange={setCatalogOpen} catalog={catalog} onSelect={openEntry} />}
     </AppShell>

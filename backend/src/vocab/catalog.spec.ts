@@ -27,7 +27,9 @@ describe('per-user catalog', () => {
   let cookie: (id: number) => string;
   const generate = jest.fn(async () => ({ text: JSON.stringify(llmReply) }));
   const prisma: any = {
-    sentence: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), deleteMany: jest.fn(), aggregate: jest.fn() },
+    sentence: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), deleteMany: jest.fn(), aggregate: jest.fn(), updateMany: jest.fn(async () => ({ count: 1 })) },
+    topic: { findFirst: jest.fn(), findMany: jest.fn(), count: jest.fn(), create: jest.fn(), aggregate: jest.fn(), updateMany: jest.fn(), delete: jest.fn() },
+    $queryRaw: jest.fn(async () => []),
     $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
     word: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn(async ({ where }: any) => (roles[where.id] ? { role: roles[where.id] } : null)) },
@@ -293,6 +295,101 @@ describe('per-user catalog', () => {
       expect(data.result.items.map((w: any) => w.surface)).toEqual(['ああ', 'いい']);
       expect(prisma.word.upsert).not.toHaveBeenCalled();
       await post(5).expect(409);
+    });
+  });
+
+  describe('topics', () => {
+    const as = (id: number) => (r: any) => r.set('Cookie', cookie(id));
+    beforeEach(() => {
+      prisma.topic.findFirst.mockResolvedValue(null); // by default the topic is not this user's
+      prisma.topic.count.mockResolvedValue(0);
+      prisma.topic.aggregate.mockResolvedValue({ _max: { position: 2 } });
+    });
+
+    it('needs a session, and lists only this user\'s topics with their counts', async () => {
+      await api().get('/vocab/topics').expect(401);
+      prisma.topic.findMany.mockResolvedValue([{ id: 4, name: 'Chào hỏi', _count: { sentences: 3 } }]);
+      prisma.sentence.count.mockResolvedValue(2);
+      const res = await as(1)(api().get('/vocab/topics')).expect(200);
+      expect(res.body).toEqual({ topics: [{ id: 4, name: 'Chào hỏi', count: 3 }], unassigned: 2 });
+      expect(prisma.topic.findMany.mock.calls[0][0].where).toEqual({ userId: 1 });
+      expect(prisma.sentence.count).toHaveBeenCalledWith({ where: { userId: 1, topicId: null } });
+    });
+
+    it('creates with a cleaned name; a duplicate is 409, the 51st is 400, an empty name is 400', async () => {
+      prisma.topic.create.mockResolvedValue({ id: 5, name: 'Đi chợ' });
+      const res = await as(1)(api().post('/vocab/topics').send({ name: '  Đi   chợ ' })).expect(200);
+      expect(res.body).toEqual({ id: 5, name: 'Đi chợ', count: 0 });
+      expect(prisma.topic.create.mock.calls[0][0].data).toEqual({ userId: 1, name: 'Đi chợ', position: 3 });
+      prisma.topic.create.mockRejectedValueOnce(Object.assign(new Error(), { code: 'P2002' }));
+      await as(1)(api().post('/vocab/topics').send({ name: 'Đi chợ' })).expect(409);
+      await as(1)(api().post('/vocab/topics').send({ name: '   ' })).expect(400);
+      prisma.topic.count.mockResolvedValue(50);
+      await as(1)(api().post('/vocab/topics').send({ name: 'Thêm' })).expect(400);
+    });
+
+    it('renames and deletes only the caller\'s own topic', async () => {
+      prisma.topic.updateMany.mockResolvedValueOnce({ count: 0 });
+      await as(1)(api().patch('/vocab/topics/9').send({ name: 'x' })).expect(404);
+      expect(prisma.topic.updateMany).toHaveBeenCalledWith({ where: { id: 9, userId: 1 }, data: { name: 'x' } });
+      await as(1)(api().delete('/vocab/topics/9')).expect(404);
+      expect(prisma.topic.delete).not.toHaveBeenCalled();
+      prisma.topic.findFirst.mockResolvedValue({ id: 9 });
+      await as(1)(api().delete('/vocab/topics/9')).expect(200);
+      expect(prisma.sentence.deleteMany).not.toHaveBeenCalled(); // sentences stay, as Chưa phân loại
+      await as(1)(api().delete('/vocab/topics/9?withSentences=1')).expect(200);
+      expect(prisma.sentence.deleteMany).toHaveBeenCalledWith({ where: { userId: 1, topicId: 9 } });
+    });
+
+    it('analysing into someone else\'s topic is 400 and does not call the LLM', async () => {
+      await as(1)(api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai', topicId: 9 })).expect(400);
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it('a new sentence is stored in the chosen topic', async () => {
+      prisma.topic.findFirst.mockResolvedValue({ id: 9 });
+      prisma.sentence.findUnique.mockResolvedValue(null);
+      await as(1)(api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai', topicId: 9 })).expect(200);
+      expect(prisma.sentence.create.mock.calls[0][0].data.topicId).toBe(9);
+    });
+
+    it('a sentence already in the catalog moves to the chosen topic, without a second analysis', async () => {
+      prisma.topic.findFirst.mockResolvedValue({ id: 9 });
+      prisma.sentence.findUnique.mockResolvedValue({ sentence, translation: 't', result: { translation: 't', items: [stored('x')] } });
+      await as(1)(api().post('/vocab/parse').send({ text: 'Yukkuri hanashite kudasai', topicId: 9 })).expect(200);
+      expect(generate).not.toHaveBeenCalled();
+      expect(prisma.sentence.updateMany).toHaveBeenCalledWith({ where: { userId: 1, sentence }, data: { topicId: 9 } });
+    });
+
+    it('filters the catalog by topic, by none, or not at all; junk is 400', async () => {
+      prisma.sentence.findMany.mockResolvedValue([]);
+      await as(1)(api().get('/vocab/sentences?topicId=3')).expect(200);
+      await as(1)(api().get('/vocab/sentences?topicId=none')).expect(200);
+      await as(1)(api().get('/vocab/sentences')).expect(200);
+      expect(prisma.sentence.findMany.mock.calls.map((c: any) => c[0].where)).toEqual([{ userId: 1, topicId: 3 }, { userId: 1, topicId: null }, { userId: 1 }]);
+      await as(1)(api().get('/vocab/sentences?topicId=abc')).expect(400);
+    });
+
+    it('rows carry their romaji, and a search keeps only the matching sentences of this user', async () => {
+      prisma.sentence.findMany.mockResolvedValue([{ id: 4, sentence, translation: 't', topicId: null, result: { translation: 't', items: [stored('x'), { ...stored('y'), surface: 'はなして', surface_romaji: 'hanashite' }] } }]);
+      prisma.$queryRaw.mockResolvedValue([{ id: 4 }]);
+      const res = await as(1)(api().get('/vocab/sentences?q=%20yukkuri%25')).expect(200);
+      expect(res.body.items[0]).toMatchObject({ id: 4, romaji: 'yukkuri hanashite' });
+      expect(res.body.items[0].result).toBeUndefined();
+      expect(prisma.sentence.findMany.mock.calls[0][0].where).toEqual({ userId: 1, id: { in: [4] } });
+      expect(prisma.$queryRaw.mock.calls[0].slice(1)).toContain('%yukkuri\\%%'); // trimmed, and a literal % is escaped
+      expect(prisma.$queryRaw.mock.calls[0].slice(1)).toContain(1); // only this user's rows
+    });
+
+    it('moves a sentence to a topic or back to none; a foreign topic is 400, a foreign sentence 404', async () => {
+      await as(1)(api().patch('/vocab/sentences/5/topic').send({ topicId: 9 })).expect(400);
+      prisma.topic.findFirst.mockResolvedValue({ id: 9 });
+      await as(1)(api().patch('/vocab/sentences/5/topic').send({ topicId: 9 })).expect(200);
+      expect(prisma.sentence.updateMany).toHaveBeenCalledWith({ where: { id: 5, userId: 1 }, data: { topicId: 9 } });
+      await as(1)(api().patch('/vocab/sentences/5/topic').send({ topicId: null })).expect(200);
+      expect(prisma.sentence.updateMany).toHaveBeenLastCalledWith({ where: { id: 5, userId: 1 }, data: { topicId: null } });
+      prisma.sentence.updateMany.mockResolvedValueOnce({ count: 0 });
+      await as(1)(api().patch('/vocab/sentences/6/topic').send({ topicId: null })).expect(404);
     });
   });
 });

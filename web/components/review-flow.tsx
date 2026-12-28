@@ -22,7 +22,11 @@ interface Loaded {
 }
 
 /** From the sentences the user ticked in the catalog: pick the sentences and words to practise, then answer 4-choice questions. */
-export function ReviewFlow({ entries, onClose }: { entries: CatalogEntry[]; onClose: () => void }) {
+/**
+ * `extra`: other catalog sentences that are not being practised; they only supply wrong answers (their readings are not loaded, so no choice shows one).
+ * Words start switched off: a quiz is made of the whole sentences until the user turns words on.
+ */
+export function ReviewFlow({ entries, extra = [], onClose }: { entries: CatalogEntry[]; extra?: CatalogEntry[]; onClose: () => void }) {
   const [loaded, setLoaded] = useState<Loaded[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set()); // units the user switched off; everything starts on
@@ -36,6 +40,7 @@ export function ReviewFlow({ entries, onClose }: { entries: CatalogEntry[]; onCl
     Promise.all(entries.map((entry) => parseSentence(entry.sentence).then((result) => ({ entry, result }))))
       .then((rows) => {
         if (!live) return;
+        setOff(new Set(rows.flatMap(({ result }) => result.items.map((w) => wordUnit(w).key))));
         setLoaded(rows.map(({ entry, result }) => ({ entry, result, sentence: sentenceUnit(entry.id, entry.sentence, result), words: result.items.map(wordUnit) })));
       })
       .catch((e: Error) => live && setError(e.message));
@@ -45,8 +50,9 @@ export function ReviewFlow({ entries, onClose }: { entries: CatalogEntry[]; onCl
   const pool = useMemo(() => {
     const m = new Map<string, Unit>();
     for (const l of loaded ?? []) for (const u of [l.sentence, ...l.words]) m.set(u.key, u);
+    for (const e of extra) if (!m.has(`s|${e.id}`)) m.set(`s|${e.id}`, { key: `s|${e.id}`, kind: 'sentence', ja: e.sentence, romaji: '', vi: e.translation });
     return [...m.values()];
-  }, [loaded]);
+  }, [loaded, extra]);
   const chosen = useMemo(() => pool.filter((u) => !off.has(u.key)), [pool, off]);
   // `round` is a dependency so "Làm lại" reshuffles; the count shown on the button is the quiz that will be played.
   const questions = useMemo(() => buildQuestions(chosen, pool, mode), [chosen, pool, mode, round]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -66,11 +72,11 @@ export function ReviewFlow({ entries, onClose }: { entries: CatalogEntry[]; onCl
   return (
     <div className="space-y-6">
       <button onClick={onClose} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-        <ArrowLeft className="size-4" /> Về danh mục
+        <ArrowLeft className="size-4" /> Chọn lại câu
       </button>
       <div>
         <h2 className="text-lg font-semibold">Tạo bài ôn tập</h2>
-        <p className="text-sm text-muted-foreground">Bật hoặc tắt câu và từ muốn ôn. Mỗi mục là một câu hỏi 4 đáp án.</p>
+        <p className="text-sm text-muted-foreground">Mặc định ôn cả câu. Muốn ôn thêm từ riêng lẻ thì bấm vào từ để bật. Mỗi mục là một câu hỏi 4 đáp án.</p>
       </div>
 
       <ul className="space-y-3">
@@ -172,7 +178,7 @@ function Notice({ onClose, children }: { onClose: () => void; children: React.Re
   return (
     <div className="space-y-3">
       <p role="alert" className="text-destructive">{children}</p>
-      <Button variant="outline" onClick={onClose}>Về danh mục</Button>
+      <Button variant="outline" onClick={onClose}>Quay lại</Button>
     </div>
   );
 }
@@ -204,7 +210,7 @@ function Quiz({ questions, onAgain, onBack, onClose }: { questions: ReturnType<t
         <div className="flex flex-wrap gap-2">
           <Button onClick={onAgain} className="h-10"><RotateCcw /> Làm lại</Button>
           <Button variant="outline" onClick={onBack} className="h-10">Chọn lại câu</Button>
-          <Button variant="outline" onClick={onClose} className="h-10">Về danh mục</Button>
+          <Button variant="outline" onClick={onClose} className="h-10">Quay lại</Button>
         </div>
       </div>
     );

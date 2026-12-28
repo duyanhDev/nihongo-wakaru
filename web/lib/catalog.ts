@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import useSWR from 'swr';
 import { getJson } from '@/lib/api';
+import type { TopicFilter } from '@/lib/topics';
 import { useUser } from '@/lib/auth';
 
 /** The signed-in user's own catalog. Guests have none (the server answers 401), so nothing is requested for them. */
@@ -10,6 +11,9 @@ export interface CatalogEntry {
   sentence: string;
   translation: string;
   createdAt: string;
+  topicId: number | null;
+  /** The sentence's words in romaji, joined; empty for rows saved before words were stored. */
+  romaji: string;
 }
 interface Page {
   items: CatalogEntry[];
@@ -23,10 +27,12 @@ const KEY = '/api/vocab/sentences';
 export function useCatalog() {
   const { user } = useUser();
   const [page, setPage] = useState(1);
+  const [search, setSearchRaw] = useState('');
+  const [filter, setFilterRaw] = useState<TopicFilter>(null); // one topic, 'none' (no topic) or null (all)
   // The user id is part of the key so a different account never shows the previous one's cached sentences.
   const { data, error, isLoading, isValidating, mutate } = useSWR(
-    user ? ([KEY, user.id, page] as const) : null,
-    ([url, , p]) => getJson<Page>(`${url}?page=${p}`),
+    user ? ([KEY, user.id, page, filter, search] as const) : null,
+    ([url, , p, f, q]) => getJson<Page>(`${url}?page=${p}${f === null ? '' : `&topicId=${f}`}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
     { keepPreviousData: true },
   );
   const countOf = (d?: Page) => (d ? Math.max(1, Math.ceil(d.total / d.pageSize)) : 1);
@@ -37,6 +43,11 @@ export function useCatalog() {
     loading: isLoading,
     error: error as Error | undefined,
     page,
+    filter,
+    search,
+    setSearch: (q: string) => (setPage(1), setSearchRaw(q)),
+    total: data?.total ?? 0,
+    setFilter: (f: TopicFilter) => (setPage(1), setFilterRaw(f)),
     pageCount,
     changing: isValidating,
     setPage,

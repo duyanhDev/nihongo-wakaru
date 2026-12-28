@@ -41,6 +41,16 @@ export class TranslationDto {
 
 export class AddSentenceDto {
   @IsString() @IsNotEmpty() @MaxLength(300) text: string;
+  @IsOptional() @IsInt() topicId?: number;
+}
+
+export class SentenceTopicDto {
+  /** null = Chưa phân loại. */
+  @ValidateIf((o) => o.topicId !== null) @IsInt() topicId: number | null;
+}
+
+export class TopicDto {
+  @IsString() @IsNotEmpty() @MaxLength(40) name: string;
 }
 
 export class EditTranslationDto {

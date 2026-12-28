@@ -1,16 +1,17 @@
 'use client';
 import { useState, type ReactNode } from 'react';
-import { Bookmark, Layers, Library, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, type LucideIcon } from 'lucide-react';
+import { Bookmark, GraduationCap, Layers, Library, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, type LucideIcon } from 'lucide-react';
 import { AccountButton } from '@/components/account-button';
 import { cn } from '@/lib/utils';
 import { toggleTheme, useTheme } from '@/lib/theme';
 
-export type View = 'analyze' | 'saved' | 'catalog' | 'settings';
+export type View = 'analyze' | 'saved' | 'catalog' | 'review' | 'settings';
 
 const NAV: { id: View; label: string; short: string; icon: LucideIcon }[] = [
   { id: 'analyze', label: 'Phân tích câu', short: 'Phân tích', icon: Layers },
   { id: 'saved', label: 'Từ vựng đã lưu', short: 'Đã lưu', icon: Bookmark },
   { id: 'catalog', label: 'Danh mục từ vựng', short: 'Danh mục', icon: Library },
+  { id: 'review', label: 'Ôn tập', short: 'Ôn tập', icon: GraduationCap },
   { id: 'settings', label: 'Cài đặt', short: 'Cài đặt', icon: Settings },
 ];
 

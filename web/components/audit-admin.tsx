@@ -39,6 +39,10 @@ const ACTIONS: Record<string, string> = {
   sentence_remove: 'Xoá câu',
   sentence_move: 'Di chuyển câu',
   translation_edit: 'Sửa bản dịch',
+  topic_add: 'Thêm chủ đề',
+  topic_edit: 'Đổi tên chủ đề',
+  topic_remove: 'Xoá chủ đề',
+  sentence_topic: 'Chuyển câu sang chủ đề',
 };
 
 /** Admin-only: who did what, from which IP and browser. Entries are kept for 30 days. */

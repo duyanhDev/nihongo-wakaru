@@ -1,15 +1,19 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { IsString, MaxLength } from 'class-validator';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { IsInt, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AuditService } from '../audit/audit.service';
 import { AuthGuard, SESSION_COOKIE } from '../auth/auth.guard';
 import { AuthService } from '../auth/auth.service';
-import { AddSentenceDto, EditItemDto, EditTranslationDto, MoveDto, RemoveItemDto, TranslationDto } from './vocab.dto';
+import { AddSentenceDto, EditItemDto, EditTranslationDto, MoveDto, RemoveItemDto, SentenceTopicDto, TranslationDto } from './vocab.dto';
 import { VocabService } from './vocab.service';
 
 class ParseDto {
   @IsString()
   @MaxLength(300)
   text: string;
+
+  @IsOptional()
+  @IsInt()
+  topicId?: number;
 }
 
 @Controller('vocab')
@@ -23,15 +27,16 @@ export class VocabController {
   /** The signed-in user's own catalog, one page at a time (`page` starts at 1). Guests get 401. */
   @Get('sentences')
   @UseGuards(AuthGuard)
-  sentences(@Req() req: any, @Query('page', new ParseIntPipe({ optional: true })) page?: number) {
-    return this.vocab.sentences(req.userId, Math.max(1, page ?? 1));
+  sentences(@Req() req: any, @Query('page', new ParseIntPipe({ optional: true })) page?: number, @Query('topicId') topicId?: string, @Query('q') q?: string) {
+    if (topicId !== undefined && topicId !== 'none' && !/^\d+$/.test(topicId)) throw new BadRequestException('topicId không hợp lệ.');
+    return this.vocab.sentences(req.userId, Math.max(1, page ?? 1), topicId === undefined || topicId === 'none' ? topicId : Number(topicId), q?.trim().slice(0, 50) || undefined);
   }
 
   @Post('sentences')
   @HttpCode(200)
   @UseGuards(AuthGuard)
   async add(@Req() req: any, @Body() dto: AddSentenceDto) {
-    const row = await this.vocab.add(req.userId, dto.text);
+    const row = await this.vocab.add(req.userId, dto.text, dto.topicId);
     this.audit.log(req, 'sentence_add', { target: dto.text });
     return row;
   }
@@ -67,6 +72,13 @@ export class VocabController {
     this.audit.log(req, 'translation_edit', { target: `sentence:${id}` });
   }
 
+  @Patch('sentences/:id/topic')
+  @UseGuards(AuthGuard)
+  async setTopic(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: SentenceTopicDto) {
+    await this.vocab.setTopic(req.userId, id, dto.topicId);
+    this.audit.log(req, 'sentence_topic', { target: `sentence:${id}`, detail: { topicId: dto.topicId } });
+  }
+
   @Patch('sentences/:id/move')
   @UseGuards(AuthGuard)
   async move(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: MoveDto) {
@@ -93,6 +105,6 @@ export class VocabController {
   async parse(@Req() req: any, @Body() dto: ParseDto) {
     // Open to guests; a signed-in user's analysis is also kept in their catalog.
     const userId = await this.auth.verify(req.cookies?.[SESSION_COOKIE]);
-    return this.vocab.parse(dto.text, userId ?? undefined);
+    return this.vocab.parse(dto.text, userId ?? undefined, userId === null ? undefined : dto.topicId);
   }
 }

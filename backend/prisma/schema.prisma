@@ -44,6 +44,7 @@ model User {
   saved     UserSavedWord[]
   auditLogs AuditLog[]
   sentences Sentence[]
+  topics    Topic[]
 
   @@map("users")
 }
@@ -93,6 +94,9 @@ model Sentence {
   id          Int      @id @default(autoincrement())
   userId      Int?     @map("user_id")
   user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The topic it belongs to; null = "Chưa phân loại". Deleting a topic leaves its sentences here.
+  topicId     Int?     @map("topic_id")
+  topic       Topic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
   sentence    String
   translation String
   result      Json?
@@ -103,5 +107,20 @@ model Sentence {
 
   @@unique([userId, sentence])
   @@index([userId, position])
+  @@index([userId, topicId, position])
   @@map("sentences")
+}
+
+// A user's own way of grouping their sentences. Names are unique per user.
+model Topic {
+  id        Int        @id @default(autoincrement())
+  userId    Int        @map("user_id")
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  position  Int        @default(0)
+  createdAt DateTime   @default(now()) @map("created_at")
+  sentences Sentence[]
+
+  @@unique([userId, name])
+  @@map("topics")
 }

@@ -38,39 +38,75 @@ export class VocabService {
    * A sentence this user analysed before comes straight from their catalog: no LLM call, and it carries the latest edits.
    * Guests (no `userId`) are analysed every time and nothing is stored.
    */
-  async parse(text: string, userId?: number): Promise<ParseResult> {
+  async parse(text: string, userId?: number, topicId?: number): Promise<ParseResult> {
     const normalized = normalizeJapanese(text);
+    if (userId !== undefined && topicId !== undefined) await this.ownTopic(userId, topicId);
     const known = userId === undefined ? null : await this.known(userId, normalized);
-    if (known) return known;
+    if (known) {
+      // A sentence typed again under another topic moves there instead of being copied.
+      if (topicId !== undefined) await this.prisma.sentence.updateMany({ where: { userId, sentence: normalized }, data: { topicId } });
+      return known;
+    }
     const enriched = await this.llm.analyze(text);
     const result = {
       translation: enriched.translation,
       items: enriched.items,
     };
-    if (userId !== undefined) await this.persist(userId, result);
+    if (userId !== undefined) await this.persist(userId, result, topicId);
     return result;
   }
 
-  /** One page (1-based) of the user's catalog in their own order (new sentences go first). Empty without a DB. */
-  async sentences(userId: number, page = 1) {
+  /** The topic must be this user's own; anything else is a 400 (a stale or forged id). */
+  async ownTopic(userId: number, topicId: number) {
+    if (!(await this.prisma.topic.findFirst({ where: { id: topicId, userId }, select: { id: true } })))
+      throw new BadRequestException("Chủ đề không tồn tại.");
+  }
+
+  /** Move a sentence to a topic (null = Chưa phân loại). */
+  async setTopic(userId: number, id: number, topicId: number | null) {
+    if (topicId !== null) await this.ownTopic(userId, topicId);
+    const { count } = await this.prisma.sentence.updateMany({ where: { id, userId }, data: { topicId } });
+    if (!count) throw new NotFoundException("Không tìm thấy câu này trong danh mục.");
+  }
+
+  /** One page (1-based) of the user's catalog in their own order (new sentences go first). `topicId` is a topic, 'none' for Chưa phân loại, or omitted for all. `q` keeps the sentences whose text, meaning, or any word (written, reading, romaji or meaning) contains it. Each row also carries its romaji. Empty without a DB. */
+  async sentences(userId: number, page = 1, topicId?: number | 'none', q?: string) {
     if (!this.hasDb) return { items: [], total: 0, page, pageSize: PAGE };
-    const where = { userId };
+    const where = { userId, ...(topicId === 'none' ? { topicId: null } : topicId !== undefined && { topicId }), ...(q && { id: { in: await this.matching(userId, q) } }) };
     const [items, total] = await Promise.all([
       this.prisma.sentence.findMany({
         where,
         orderBy: [{ position: 'asc' }, { id: 'desc' }],
         skip: (page - 1) * PAGE,
         take: PAGE,
-        select: { id: true, sentence: true, translation: true, createdAt: true, position: true },
+        select: { id: true, sentence: true, translation: true, createdAt: true, position: true, topicId: true, result: true },
       }),
       this.prisma.sentence.count({ where }),
     ]);
-    return { items, total, page, pageSize: PAGE };
+    return {
+      items: items.map(({ result, ...row }) => ({ ...row, romaji: ((result as unknown as ParseResult | null)?.items ?? []).map((w) => w.surface_romaji ?? w.romaji).join(' ') })),
+      total,
+      page,
+      pageSize: PAGE,
+    };
+  }
+
+  /** Ids of this user's sentences matching `q` (case-insensitive, `%` and `_` taken literally). */
+  private async matching(userId: number, q: string): Promise<number[]> {
+    const p = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const rows = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT s.id FROM sentences s
+      WHERE s.user_id = ${userId}
+        AND (s.sentence ILIKE ${p} OR s.translation ILIKE ${p} OR EXISTS (
+          SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.result->'items') = 'array' THEN s.result->'items' ELSE '[]'::jsonb END) w
+          WHERE w->>'surface' ILIKE ${p} OR w->>'kanji' ILIKE ${p} OR w->>'kana' ILIKE ${p} OR w->>'romaji' ILIKE ${p}
+             OR w->>'surface_romaji' ILIKE ${p} OR w->>'meaning_vi' ILIKE ${p}))`;
+    return rows.map((r) => r.id);
   }
 
   /** Editor adds a sentence from the catalog: same analysis as the Analyze screen (a known sentence is not analysed twice). */
-  async add(userId: number, text: string) {
-    const { items } = await this.parse(text, userId);
+  async add(userId: number, text: string, topicId?: number) {
+    const { items } = await this.parse(text, userId, topicId);
     const row = await this.prisma.sentence.findUnique({
       where: key(userId, items.map((w) => w.surface).join("")),
       select: {
@@ -79,6 +115,7 @@ export class VocabService {
         translation: true,
         createdAt: true,
         position: true,
+        topicId: true,
       },
     });
     if (!row)
@@ -321,11 +358,11 @@ export class VocabService {
   }
 
   /** Best-effort: a DB outage must not break the lookup itself. */
-  private async persist(userId: number, result: ParseResult) {
+  private async persist(userId: number, result: ParseResult, topicId?: number) {
     if (!this.hasDb) return;
     try {
       const sentence = result.items.map((w) => w.surface).join("");
-      const data = { translation: result.translation, result: json(result) };
+      const data = { translation: result.translation, result: json(result), ...(topicId !== undefined && { topicId }) };
       // Find first, then write: a Postgres upsert burns a serial id on every conflict, which left gaps in the catalog.
       const found = await this.prisma.sentence.findUnique({
         where: key(userId, sentence),
